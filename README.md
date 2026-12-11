@@ -1,0 +1,274 @@
+# Home-tonometry (IOP) analysis pipeline
+
+A config-driven Python pipeline that turns a clinic portal's raw home-tonometry
+export into a folder of figures and an interactive report a clinician can read.
+It logs in to the portal, downloads the data, cleans it, and compares
+intra-ocular pressure (IOP) across treatment periods for each eye.
+
+**Tested with the [iCare HOME2 tonometer](https://www.icare-world.com/us/product/icare-home2/)** and the export from its iCare clinic portal. Other devices or portals are untested and would need changes to the
+parser and the download step. This project is independent and not affiliated
+with or endorsed by iCare.
+
+> **Licence:** [MIT](LICENSE). **Not a medical device.** This tool visualises measurements; it makes no
+> diagnosis and gives no treatment advice. Any example data in this repository
+> is synthetic. Real data stays on the owner's machine.
+
+## Result
+
+One command takes the portal export (or a fresh download) and writes, into one
+folder per analysis:
+
+- PNG figures: IOP over time, weekly heatmaps for every year, daily
+  median/IQR/max lines, and per-period distributions and time-of-day box plots.
+- A single self-contained HTML report (works offline): a weekly explorer
+  and a comparison of user-defined medication periods for each eye.
+
+All figures below come from the bundled **synthetic** dataset (invented
+readings, fictional "Drug A" / "Drug B" treatments), not from real patient data.
+
+**Weekly heatmap**: the distribution of readings in each week, with treatment
+events marked. Here the pressure drops when Drug A starts, rises during a washout
+and drops again on the combination.
+
+![Weekly IOP heatmap for the left eye, with treatment events](docs/images/weekly_heatmap_left_eye_2025.png)
+
+**Daily summary**: daily median with its IQR band, daily IQR and daily maximum.
+
+![Daily median, IQR and maximum IOP](docs/images/daily_stats_lines_left_eye.png)
+
+**Distribution and time of day** for one treatment period.
+
+![IOP distribution and time-of-day box plots for the Drug A period](docs/images/distribution_and_time_of_day_drug_a.png)
+
+**Interactive report** (a single HTML file, works offline): a weekly explorer and
+a side-by-side comparison of treatment periods with per-period statistics and trend.
+
+![Report: medication period comparison](docs/images/report_medication_periods.png)
+
+![Report: weekly explorer](docs/images/report_weekly_explorer.png)
+
+## Problem and constraints
+
+The source is the iCare HOME2 home tonometer, whose readings reach the clinic
+through a vendor portal, not an API. The data it produces is not analysis-ready:
+
+- **No API.** The only way to get the data is to log in and click through the
+  portal, so the download is automated with a headless browser (Playwright).
+- **Awkward export format.** Semicolon-separated CSV; both eyes in one row with
+  separate pressure and quality columns; the patient's posture and angle packed
+  into one text field; identifying columns that must never reach an output.
+- **Imperfect measurements.** Implausible readings, days that are known to be
+  corrupted, and irregular timing between readings.
+- **Sensitive data.** Health data and portal credentials. Nothing personal may
+  live in the repository: credentials come from a git-ignored `.env`, and
+  personal settings from a git-ignored `config/config.yaml`.
+- **Reusable by someone else.** The person running it should only ever edit a
+  config file, never the code.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Portal["Clinic portal<br/>(no API)"] -->|"Playwright download<br/>(optional)"| Raw["work_folder/*.csv<br/>raw export"]
+    Manual["Manual export"] --> Raw
+    Cfg["config.yaml + .env<br/>(git-ignored)"] --> Main
+    Raw --> Main["main.py<br/>pipeline driver"]
+    Main --> Pre["preprocessing<br/>parse, split eyes,<br/>limits, excluded days"]
+    Pre --> Der["derived/<br/>cleaned CSVs"]
+    Pre --> Plot["plotting<br/>matplotlib / seaborn"]
+    Pre --> Rep["reporting<br/>plotly.js, single HTML"]
+    Plot --> G["graphs/<br/>PNG figures"]
+    Rep --> R["report/<br/>iop_report.html"]
+```
+
+One folder per analysis (`work_folder`): the raw export sits in its root, and
+everything generated goes into `graphs/`, `derived/` and `report/`.
+
+## Implementation
+
+| Part | What it does |
+| --- | --- |
+| `download_report.py` | Logs in to the portal with Playwright and saves the CSV. On failure it saves a screenshot next to the data to make selector breakage easy to diagnose. |
+| `config/` | `config_loader.py` loads and validates the YAML. Bad dates, malformed periods and inconsistent limits are rejected at startup with a message that names the key. |
+| `preprocessing/` | Parses the export, splits the two eyes, applies plausibility limits and excluded days once, so every output uses the same cleaned data. |
+| `plotting/` | All static figures. |
+| `reporting/` | The interactive HTML report: Python prepares compact JSON, plotly.js draws it in the browser (embedded, no internet needed). |
+
+Design choices worth knowing:
+
+- **Everything is configuration.** Thresholds, periods, treatment annotations and
+  excluded days are data, not code.
+- **One cleaning step.** Filtering and day exclusion happen once, up front, rather
+  than separately inside each plot.
+- **Reproducible install.** Dependencies are locked with `uv`.
+
+## Failures and fixes
+
+Problems found while preparing this repository for handover, and what was done:
+
+- **Personal values in code.** Early versions hardcoded file paths, clinical
+  thresholds and dates. They moved into a validated config with a documented
+  example file.
+- **Excluded days leaked into the report.** The "drop corrupted days" setting was
+  not applied to every output, and the report's interpolated grid invented values
+  for days with no readings. Cleaning now happens once up front, and the grid
+  only covers days that have real readings.
+- **Midnight boundary.** An analysis ending "today" silently dropped today's
+  readings because dates compare at midnight. The `today` keyword now includes
+  the whole day.
+- **Browser dependency.** A fresh machine fails at the download step until the
+  Playwright browser is installed; this is now an explicit step in the runbook.
+
+The first three are covered by regression tests (see [Tests](#tests)).
+
+## Runbook
+
+Requirements: Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+
+### First run: the synthetic demo
+
+No portal account and no data needed. The repository ships a synthetic export, and
+`config/config.example.yaml` points at it:
+
+```bash
+uv sync                                            # install locked dependencies
+cp config/config.example.yaml config/config.yaml
+uv run python main.py                              # analyses the bundled synthetic data
+```
+
+Outputs appear in `examples/synthetic/{graphs,derived,report}/`. To regenerate the
+data (or change the seed), run `uv run python examples/generate_synthetic_data.py`.
+The generator uses a simple model (baseline, daily cycle, treatment effect, posture
+effect, noise) and deliberately includes sensor glitches and one corrupted day, so
+the plausibility limits and `dates_to_exclude` have something to catch.
+
+### Your own data
+
+1. In `config/config.yaml`, set `work_folder` to a new folder for this analysis and
+   replace the filter limits, annotations and treatment periods with your own.
+2. Get the export into that folder, either:
+   - **by hand:** put the CSV from the portal in `work_folder`; or
+   - **automatically:** set `download_fresh_csv: true`, then do this once per machine:
+
+     ```bash
+     uv run playwright install chromium   # the browser the download drives
+     cp .env.example .env                 # then fill in the portal login
+     ```
+3. `uv run python main.py`
+
+`config/config.yaml` and `.env` are git-ignored; the `*.example` files are
+tracked. To use another config: `uv run python main.py --config path/to/config.yaml`.
+
+**One folder per analysis.** Create a new `work_folder` for each analysis:
+
+```
+<work_folder>/
+  *.csv      raw export (downloaded, or placed here by hand);
+             if there are several, the most recently modified is analysed;
+             none is an error
+  graphs/    PNG figures
+  derived/   cleaned CSVs
+  report/    iop_report.html
+```
+
+**When something breaks**
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| `No .csv file found in ...` | Put an export in `work_folder`, or set `download_fresh_csv: true`. |
+| Download step fails | The portal changed or login failed. Check `download_failure.png` next to the data, and run `uv run python download_report.py <path> --headed` to watch it. |
+| `Executable doesn't exist` | Run `uv run playwright install chromium`. |
+| Config error at startup | The message names the offending key. Compare with `config/config.example.yaml`. |
+
+## Configuration reference
+
+Quote all dates in the YAML so they are not parsed as numbers.
+
+| Key | Purpose |
+| --- | --- |
+| `work_folder` | One folder per analysis (see above). |
+| `download_fresh_csv` | If `true`, downloads the latest CSV into `<work_folder>/measurements.csv` before analysing. Needs `ICARE_EMAIL`, `ICARE_PASSWORD` and `ICARE_COUNTRY` (the country chosen on the portal login page) in `.env`. |
+| `filtering.od` / `filtering.os` | Plausibility limits per eye, each with `min` and `max` (mmHg). Readings outside them are dropped; a limit that is missing or `0` filters nothing. |
+| `dates_to_exclude` | Days to drop from every analysis and output, `YYMMDD`. |
+| `stats_lines_periods` | List of `[start, end]` dates (end may be a date or `today`). One daily stats-lines figure is drawn per eye and period. |
+| `time_plot_window_months` | Window of the "IOP over time" figure for both eyes: only the last N months are plotted. |
+| `annotations.od` / `annotations.os` | Clinical events `[YYMMDD, label]` drawn as vertical markers per eye. Labels are free text (convention: `+` starts a treatment, `-` stops it). |
+| `medication_periods.od` / `.os` | `[start, end, label]` periods compared in the HTML report (the left-eye ones also drive the per-period PNGs). Use `today` as the end of the ongoing period. |
+
+## Outputs
+
+- **`derived/`**: `measurements_od_filtered.csv`, `measurements_os_filtered.csv`
+  (the cleaned, eye-split data).
+- **`graphs/`**:
+  - `time_plot_both_eyes_last_N_months.png`: IOP over time for both eyes.
+  - `weekly_heatmap_<eye>_<year>.png`: per-week distribution of IOP, one figure
+    per eye and year present in the data, annotated with mean, median and standard deviation.
+  - `daily_stats_lines_<eye>_<start>_to_<end>.png`: daily median with its IQR
+    band, daily IQR, and daily maximum.
+  - `iop_distribution_*` and `combined_dist_box_*`: histogram and time-of-day
+    box plot per left-eye medication period, with the 21 mmHg threshold marked.
+- **`report/iop_report.html`**: weekly explorer and medication-period comparison
+  (statistics, time-of-day profile, box plots, linear trend) for both eyes.
+
+## Tests
+
+The suite uses [pytest](https://docs.pytest.org/) and runs entirely on the bundled
+synthetic data, so it needs no portal access, no credentials and no real health data.
+`uv run` installs the test dependency (the `dev` group) automatically.
+
+```sh
+uv run pytest                              # the whole suite, a couple of seconds
+uv run pytest tests/test_config_loader.py  # one file
+uv run pytest -k today -v                  # tests whose name contains "today"
+```
+
+The first three entries under [Failures and fixes](#failures-and-fixes) have tests that
+fail if the problem comes back (the browser dependency is an install step, so it
+cannot be unit-tested):
+
+| Bug | What is asserted | Tests |
+|---|---|---|
+| Bad configuration reaches the pipeline | Malformed or impossible dates (such as `2025-02-30`), malformed periods and inconsistent limits are rejected, and the error names the offending key. | `test_config_loader.py` |
+| Plausibility limits | A missing or `0` limit filters nothing, limits are inclusive, and the known glitches in the synthetic export are removed exactly. | `test_config_loader.py`, `test_preprocessor.py` |
+| Excluded days leaked into the report | An excluded day is gone from the cleaned data of both eyes, the report grid, the weekly payload and the period statistics. | `test_preprocessor.py`, `test_html_report.py` |
+| The grid invented values | The grid has no rows on days without readings or on excluded days, and every grid day has a real reading. | `test_html_report.py` |
+| Midnight boundary | `today` resolves to the end of today, and a reading late on the last day survives a period that ends `today`. | `test_config_loader.py`, `test_html_report.py` |
+
+How the tests are built:
+
+- **One fixture dataset.** `tests/helpers.py` records the facts about the synthetic
+  export (how many glitches it contains, which day is corrupted, which days have no
+  readings). If the generator changes, the tests fail loudly instead of drifting.
+- **Real files, no mocks.** Config tests write a small YAML to a temporary folder
+  (the `write_config` fixture in `tests/conftest.py`) and run the real loader.
+- **Fixed clock.** `load_config(path, today=...)` takes the date as a parameter, so
+  the `today` tests give the same answer on any day.
+- **Tests that can fail.** Several tests exist only to show the bug is real, for
+  example that the raw interpolated grid does invent rows on the gap days. Each guard
+  was also checked by reintroducing its bug and confirming the suite went red.
+
+## Repository layout
+
+```
+main.py                        Pipeline driver.
+config/config_loader.py        Loads and validates the YAML configuration.
+config/config.example.yaml     Documented example configuration (copy it).
+download_report.py             Downloads the CSV from the portal (Playwright).
+preprocessing/preprocessor.py  Parsing, plausibility limits, excluded days.
+plotting/plotter.py            Static figure generation.
+reporting/                     Interactive HTML report (Python + template).
+examples/                      Synthetic demo data and its generator.
+docs/images/                   Figures used in this README.
+tests/                         pytest suite and its shared fixtures (synthetic data only).
+pyproject.toml / uv.lock       Dependencies and lockfile (uv).
+LICENSE                        MIT.
+```
+
+The `# %%` comments in `main.py` are
+[Spyder cell separators](https://docs.spyder-ide.org/current/panes/editor.html#code-cells),
+so the script can be run cell by cell as well as end to end.
+
+## Links and licence
+
+- [iCare HOME2 tonometer](https://www.icare-world.com/us/product/icare-home2/): the device this was tested with (manufacturer page).
+- Licence: MIT, see [LICENSE](LICENSE).

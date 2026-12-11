@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IOP report</title>
+<style>
+  :root { --bg:#fafaf8; --fg:#1f2328; --muted:#656d76; --card:#fff; --line:#d8dce0; --accent:#1f6feb; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  nav button, .seg button { border:1px solid var(--line); background:var(--card); color:var(--fg); padding:6px 14px; cursor:pointer; font:inherit; }
+  nav button.on, .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .seg { display:inline-flex; } .seg button:not(:first-child){ margin-left:-1px; }
+  main { padding:16px 20px; max-width:1500px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:12px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 4px; } .hint { color:var(--muted); font-size:12px; margin-bottom:6px; }
+  .controls { display:flex; gap:14px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  table { border-collapse:collapse; width:100%; } th,td { padding:5px 10px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+  .tab { display:none; } .tab.on { display:block; }
+  .link { background:none; border:none; color:var(--accent); cursor:pointer; font:inherit; padding:0; }
+  .ev { color:#b42318; font-size:12px; margin-bottom:6px; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --fg:#e6e8eb; --muted:#9aa1a9; --card:#1c1f24; --line:#33383f; --accent:#4c8dff; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>IOP report</h1>
+  <nav><button data-tab="weekly" class="on">Weekly explorer</button><button data-tab="meds">Medication periods</button></nav>
+  <div class="seg" id="eyeSeg"></div>
+</header>
+<main>
+  <section id="weekly" class="tab on">
+    <div class="card">
+      <div class="controls"><b>Year</b><div class="seg" id="yearSeg"></div>
+        <span class="hint">Click a week column to open it below. Lines: weekly median (solid) and p95 (dashed).</span></div>
+      <div id="overview" style="height:450px"></div>
+    </div>
+    <div class="card" id="detailCard" style="display:none">
+      <div class="controls"><h2 id="detailTitle" style="margin:0"></h2>
+        <button class="link" id="popBtn">Open in separate window ↗</button></div>
+      <div id="detailEvents" class="ev"></div>
+      <div id="detailLines" style="height:380px"></div>
+      <div id="detailHeat" style="height:520px"></div>
+    </div>
+  </section>
+
+  <section id="meds" class="tab">
+    <div class="card"><div class="controls"><b>Data</b><div class="seg" id="dataSeg"></div>
+      <span class="hint">Raw = individual readings; resampled = regular 20 min grid (interpolated). The linear trend always uses raw readings.</span></div>
+      <table id="statsTable"></table></div>
+    <div class="card"><h2>IOP distribution</h2><div class="hint">% of readings at each mmHg.</div><div id="distPlot" style="height:380px"></div></div>
+    <div class="card"><h2>Linear trend per period</h2>
+      <div class="controls"><b>Daily</b><div class="seg" id="metricSeg"></div>
+        <span class="hint">Least-squares line through the daily value of each period. Slope in mmHg per 30 days (95% CI); R² and p-value shown. Daily values come from raw readings, which are not evenly spread over the day, so treat small slopes with care.</span></div>
+      <div id="trendPlot" style="height:400px"></div><table id="trendTable"></table></div>
+    <div class="card"><h2>Time-of-day profile</h2><div class="hint">Median and 95th percentile per 2-hour bin.</div>
+      <div style="display:flex;flex-wrap:wrap"><div id="todMed" style="flex:1 1 480px;height:360px"></div><div id="todP95" style="flex:1 1 480px;height:360px"></div></div></div>
+    <div class="card"><h2>Box plots by time of day</h2><div id="boxPlot" style="height:460px"></div></div>
+  </section>
+</main>
+
+<script id="plotlyjs">__PLOTLY__</script>
+<script>
+const DATA = __DATA__;
+const PAL = ['#3b6fb6','#e08a1e','#2a9d8f','#c0392b','#8e5ea2','#7f8c8d'];
+const EYE_NAME = {OD:'Right eye (OD)', OS:'Left eye (OS)'};
+const state = {eye: 'OS', year: 'all', metric: 'mean', data: 'raw', week: null};
+const cfg = {responsive:true, displaylogo:false};
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const fg = dark ? '#e6e8eb' : '#1f2328', grid = dark ? '#33383f' : '#e3e6ea';
+const base = {paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', font:{color:fg, size:12}, margin:{t:30,r:20,b:50,l:55}};
+const ax = (t, extra) => Object.assign({title:t, gridcolor:grid, zerolinecolor:grid}, extra||{});
+
+const pct = (arr, p) => { if(!arr.length) return NaN; const s=[...arr].sort((a,b)=>a-b), i=(s.length-1)*p, lo=Math.floor(i); return s[lo]+(s[Math.min(lo+1,s.length-1)]-s[lo])*(i-lo); };
+const mean = a => a.reduce((x,y)=>x+y,0)/a.length;
+const sd = a => { const m=mean(a); return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/Math.max(a.length-1,1)); };
+const fmt = (x,d=1) => isNaN(x) ? '–' : x.toFixed(d);
+const hhmm = h => String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round((h%1)*60)).padStart(2,'0');
+const todDate = h => '2000-01-01T'+hhmm(h)+':00'; // time of day on a date axis
+
+function segment(id, options, key, onChange) {
+  const el = document.getElementById(id); el.innerHTML = '';
+  options.forEach(([val,label]) => { const b=document.createElement('button'); b.textContent=label;
+    b.className = state[key]===val ? 'on':''; b.onclick=()=>{ state[key]=val; segment(id,options,key,onChange); onChange(); }; el.appendChild(b); });
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.tab));
+  render();
+});
+
+/* ---------- weekly explorer ---------- */
+const weeksOf = eye => Object.keys(DATA.eyes[eye].weekly.weeks).sort();
+function weekStartOf(wy) { // 'YY-Www' -> Monday (UTC)
+  const y = 2000 + +wy.slice(0,2), w = +wy.slice(4);
+  const jan4 = new Date(Date.UTC(y,0,4)), dow = (jan4.getUTCDay()+6)%7;
+  return new Date(jan4.getTime() + ((w-1)*7 - dow)*864e5);
+}
+
+function renderOverview() {
+  const E = DATA.eyes[state.eye].weekly;
+  let weeks = weeksOf(state.eye);
+  if (state.year !== 'all') weeks = weeks.filter(w => w.startsWith(String(state.year).slice(2)+'-'));
+  const ys = []; for (let v=5; v<=30; v++) ys.push(v);
+  const z = ys.map(()=>[]), med=[], p95=[];
+  weeks.forEach(w => {
+    const vals = Object.values(E.weeks[w].days).flatMap(d=>d.v);
+    ys.forEach((y,i)=>z[i].push(vals.filter(v=>Math.round(v)===y).length/vals.length));
+    med.push(pct(vals,.5)); p95.push(pct(vals,.95));
+  });
+  const shapes=[{type:'line',xref:'paper',x0:0,x1:1,y0:DATA.threshold,y1:DATA.threshold,line:{color:'#c0392b',width:1}}], annos=[];
+  E.events.forEach(ev => {
+    const d = new Date(ev.date+'T00:00:00Z');
+    const idx = weeks.findIndex(w => { const s=weekStartOf(w); return d>=s && d<s.getTime()+7*864e5; });
+    if (idx<0) return;
+    const x = idx - .5 + (((d - weekStartOf(weeks[idx]))/864e5)+.5)/7;
+    shapes.push({type:'line',x0:x,x1:x,yref:'paper',y0:0,y1:1,line:{color:'#c0392b',width:1,dash:'dot'}});
+    annos.push({x,y:1,yref:'paper',text:ev.label,textangle:-90,showarrow:false,yanchor:'bottom',font:{size:10,color:'#c0392b'}});
+  });
+  Plotly.react('overview', [
+    {type:'heatmap', x:weeks, y:ys, z, colorscale:dark?[[0,'#1c1f24'],[1,'#e6e8eb']]:'Greys', colorbar:{title:'Freq',thickness:10},
+     hovertemplate:'%{x}<br>%{y} mmHg: %{z:.1%}<extra></extra>'},
+    {type:'scatter', mode:'lines+markers', x:weeks, y:med, name:'median', line:{color:'#e08a1e',width:2}, marker:{size:5}, hovertemplate:'%{x} median %{y}<extra></extra>'},
+    {type:'scatter', mode:'lines+markers', x:weeks, y:p95, name:'p95', line:{color:'#2a9d8f',width:2,dash:'dash'}, marker:{size:5}, hovertemplate:'%{x} p95 %{y}<extra></extra>'},
+  ], Object.assign({}, base, {xaxis:ax('',{type:'category',tickangle:-90,tickfont:{size:9}}), yaxis:ax('IOP (mmHg)'), shapes, annotations:annos,
+     margin:{t:90,r:20,b:60,l:55}, legend:{orientation:'h',y:-.2}, hovermode:'closest'}), cfg);
+  const el = document.getElementById('overview');
+  el.removeAllListeners('plotly_click');
+  el.on('plotly_click', e => { state.week = e.points[0].x; renderDetail(); });
+}
+
+function weekFigure(eye, week) {
+  const E = DATA.eyes[eye].weekly, days = E.weeks[week].days, dates = Object.keys(days).sort();
+  const grid = (E.grid[week] || {}), gdates = Object.keys(grid).sort();
+  const lines = dates.map((d,i) => ({type:'scatter', mode:'lines+markers', x:days[d].t.map(todDate), y:days[d].v,
+    name:new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}),
+    line:{width:1.3,color:PAL[i%PAL.length]}, marker:{size:5}, hovertemplate:'%{x|%H:%M} – %{y} mmHg<extra>%{fullData.name}</extra>'}));
+  // Day-by-time heatmap on the resampled grid: dates along x, time of day (00:00 at top) along y.
+  const step = DATA.slot, nSlots = 1440/step, labels = Array.from({length:nSlots}, (_,i)=>hhmm(i*step/60));
+  const z = labels.map((_,k) => gdates.map(d => grid[d][k]));
+  const heat = {type:'heatmap', x:gdates, y:labels, z, colorscale:'YlOrRd', zmin:8, zmax:28, xgap:2,
+    colorbar:{title:'mmHg',thickness:10}, hovertemplate:'%{x} %{y}: %{z:.1f} mmHg<extra></extra>'};
+  const thr = {type:'line',xref:'paper',x0:0,x1:1,y0:DATA.threshold,y1:DATA.threshold,line:{color:'#c0392b',width:1,dash:'dash'}};
+  return {
+    lines:{data:lines, layout:Object.assign({}, base, {xaxis:ax('Time of day',{type:'date',tickformat:'%H:%M',dtick:7200000}), yaxis:ax('IOP (mmHg)'), shapes:[thr], legend:{orientation:'h',y:-.25}})},
+    heat:{data:[heat], layout:Object.assign({}, base, {xaxis:{type:'category',showgrid:false}, yaxis:{type:'category',autorange:'reversed',title:'Time of day',dtick:6,showgrid:false}, margin:{t:30,r:20,b:50,l:70}})},
+    title:`${EYE_NAME[eye]} – ${week} (${dates[0]} → ${dates[dates.length-1]})`,
+    events:E.events.filter(ev=>ev.date>=dates[0]&&ev.date<=dates[dates.length-1]).map(ev=>`${ev.date}: ${ev.label}`)
+  };
+}
+function renderDetail() {
+  if (!state.week || !DATA.eyes[state.eye].weekly.weeks[state.week]) { document.getElementById('detailCard').style.display='none'; return; }
+  const f = weekFigure(state.eye, state.week);
+  document.getElementById('detailCard').style.display='block';
+  document.getElementById('detailTitle').textContent = f.title;
+  document.getElementById('detailEvents').textContent = f.events.join('  •  ');
+  Plotly.react('detailLines', f.lines.data, f.lines.layout, cfg);
+  Plotly.react('detailHeat', f.heat.data, f.heat.layout, cfg);
+  document.getElementById('detailCard').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+document.getElementById('popBtn').onclick = () => {
+  const f = weekFigure(state.eye, state.week), w = window.open('', '_blank');
+  if (!w) { alert('Pop-up blocked - allow pop-ups for this file.'); return; }
+  const js = document.getElementById('plotlyjs').textContent;
+  w.document.write('<!doctype html><meta charset="utf-8"><title>' + f.title + '</title><body style="margin:0;font:14px system-ui;background:#fff">' +
+    '<h3 style="margin:10px 16px">' + f.title + '</h3><div style="margin:0 16px;color:#b42318">' + f.events.join(' • ') + '</div>' +
+    '<div id="a" style="height:45vh"></div><div id="b" style="height:50vh"></div>');
+  const s = w.document.createElement('script'); s.text = js; w.document.body.appendChild(s);
+  const r = w.document.createElement('script');
+  r.text = 'const cfg=' + JSON.stringify(cfg) + ',L=' + JSON.stringify(f.lines) + ',H=' + JSON.stringify(f.heat) + ';' +
+    "L.layout.font={color:'#1f2328'};H.layout.font={color:'#1f2328'};" +
+    "Plotly.newPlot('a',L.data,L.layout,cfg);Plotly.newPlot('b',H.data,H.layout,cfg);";
+  w.document.body.appendChild(r); w.document.close();
+};
+
+/* ---------- medication periods ---------- */
+function periodSeries() {
+  const E = DATA.eyes[state.eye];
+  return E.periods.map((p,i) => ({i, label:p.label, color:PAL[i%PAL.length], iop:E.periodData[state.data][i].iop, tod:E.periodData[state.data][i].tod, range:p.start+' → '+p.end}))
+    .filter(s => s.iop.length);
+}
+const fmtP = p => p < 0.001 ? '<0.001' : p.toFixed(3);
+function renderMeds() {
+  const S = periodSeries();
+  const thrH = {type:'line',xref:'paper',x0:0,x1:1,y0:DATA.threshold,y1:DATA.threshold,line:{color:'#c0392b',dash:'dash',width:1}};
+  document.getElementById('statsTable').innerHTML =
+    '<tr><th>Period</th><th>Dates</th><th>n</th><th>Mean</th><th>Median</th><th>SD</th><th>p5</th><th>p95</th><th>Max</th><th>% ≥ '+DATA.threshold+'</th></tr>' +
+    S.map(s => `<tr><td><span class="sw" style="background:${s.color}"></span>${s.label}</td><td>${s.range}</td><td>${s.iop.length}</td>
+      <td>${fmt(mean(s.iop))}</td><td>${fmt(pct(s.iop,.5))}</td><td>${fmt(sd(s.iop))}</td><td>${fmt(pct(s.iop,.05))}</td>
+      <td>${fmt(pct(s.iop,.95))}</td><td>${fmt(Math.max(...s.iop),0)}</td><td>${fmt(100*s.iop.filter(v=>v>=DATA.threshold).length/s.iop.length)}</td></tr>`).join('');
+
+  const lo = Math.min(...S.map(s=>Math.min(...s.iop))), hi = Math.max(...S.map(s=>Math.max(...s.iop))), xs=[]; for (let v=Math.floor(lo)-1; v<=Math.ceil(hi)+1; v++) xs.push(v);
+  Plotly.react('distPlot', S.map(s => ({type:'scatter', mode:'lines+markers', name:s.label, x:xs, line:{color:s.color,shape:'spline',width:2}, marker:{size:4},
+    y:xs.map(x=>100*s.iop.filter(v=>Math.round(v)===x).length/s.iop.length), hovertemplate:'%{x} mmHg: %{y:.1f}%<extra>'+s.label+'</extra>'})),
+    Object.assign({}, base, {xaxis:ax('IOP (mmHg)'), yaxis:ax('% of readings'),
+      shapes:[{type:'line',x0:DATA.threshold,x1:DATA.threshold,yref:'paper',y0:0,y1:1,line:{color:'#c0392b',dash:'dash',width:1}}], legend:{orientation:'h',y:-.2}}), cfg);
+
+  // Linear trend (regression computed in Python)
+  const R = DATA.eyes[state.eye].regression[state.metric], periods = DATA.eyes[state.eye].periods, tr = [], rows = [];
+  periods.forEach((p,i) => { const r = R[i]; if (!r) return; const c = PAL[i%PAL.length];
+    tr.push({type:'scatter', mode:'markers', name:p.label, x:r.dates, y:r.y, marker:{color:c,size:6,opacity:.7}, legendgroup:p.label,
+      hovertemplate:'%{x}: %{y}<extra>'+p.label+'</extra>'});
+    tr.push({type:'scatter', mode:'lines', x:[r.dates[0],r.dates[r.dates.length-1]], y:r.fit, line:{color:c,width:3}, legendgroup:p.label, showlegend:false,
+      hovertemplate:'slope '+r.slope30+' mmHg/30 d<extra>'+p.label+'</extra>'});
+    rows.push(`<tr><td><span class="sw" style="background:${c}"></span>${p.label}</td><td>${r.n}</td><td>${r.slope30>0?'+':''}${r.slope30.toFixed(2)}</td>
+      <td>[${r.ci30[0].toFixed(2)}, ${r.ci30[1].toFixed(2)}]</td><td>${r.r2.toFixed(2)}</td><td>${fmtP(r.p)}</td></tr>`); });
+  Plotly.react('trendPlot', tr, Object.assign({}, base, {xaxis:ax(''), yaxis:ax('Daily '+state.metric+' IOP (mmHg)'), shapes:[thrH], legend:{orientation:'h',y:-.15}}), cfg);
+  document.getElementById('trendTable').innerHTML = '<tr><th>Period</th><th>Days</th><th>Slope (mmHg / 30 d)</th><th>95% CI</th><th>R²</th><th>p</th></tr>' + rows.join('');
+
+  const bins=[]; for (let h=0; h<24; h+=2) bins.push(h);
+  const binLabel = h => String(h).padStart(2,'0')+'–'+String(h+2).padStart(2,'0');
+  const inBin = (s,h) => s.iop.filter((_,k)=>s.tod[k]>=h && s.tod[k]<h+2);
+  const prof = q => S.map(s => ({type:'scatter', mode:'lines+markers', name:s.label, x:bins.map(binLabel), y:bins.map(h=>{const v=inBin(s,h); return v.length?pct(v,q):null;}),
+    connectgaps:true, line:{color:s.color,width:2}, marker:{size:5}, hovertemplate:'%{x} h: %{y:.1f}<extra>'+s.label+'</extra>'}));
+  const todLayout = t => Object.assign({}, base, {xaxis:ax('Hour of day',{type:'category'}), yaxis:ax(t), shapes:[thrH], legend:{orientation:'h',y:-.3}});
+  Plotly.react('todMed', prof(.5), todLayout('Median IOP (mmHg)'), cfg);
+  Plotly.react('todP95', prof(.95), todLayout('p95 IOP (mmHg)'), cfg);
+
+  Plotly.react('boxPlot', S.map(s => ({type:'box', name:s.label, marker:{color:s.color}, boxpoints:false,
+    x:s.tod.map(t=>binLabel(Math.floor(t/2)*2)), y:s.iop})),
+    Object.assign({}, base, {boxmode:'group', xaxis:ax('Hour of day',{categoryorder:'category ascending'}), yaxis:ax('IOP (mmHg)'), legend:{orientation:'h',y:-.2}, shapes:[thrH]}), cfg);
+}
+
+function render() {
+  if (document.getElementById('weekly').classList.contains('on')) { renderOverview(); renderDetail(); } else renderMeds();
+}
+const years = [...new Set(weeksOf('OS').concat(weeksOf('OD')).map(w=>2000+ +w.slice(0,2)))].sort();
+segment('eyeSeg', [['OD','Right eye (OD)'],['OS','Left eye (OS)']], 'eye', () => { state.week=null; render(); });
+segment('yearSeg', [['all','All']].concat(years.map(y=>[y,String(y)])), 'year', render);
+segment('dataSeg', [['raw','Raw'],['resampled','Resampled']], 'data', render);
+segment('metricSeg', [['mean','Mean'],['median','Median'],['p95','p95'],['max','Max']], 'metric', render);
+render();
+</script>
+</body>
+</html>

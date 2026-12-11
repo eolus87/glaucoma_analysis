@@ -1,0 +1,82 @@
+# Example configuration. Copy to config/config.yaml (gitignored) and edit:
+#
+#   cp config/config.example.yaml config/config.yaml
+#   uv run python main.py
+#
+# As shipped it analyses the synthetic demo data in examples/synthetic (invented
+# readings, fictional "Drug A" / "Drug B" treatments), so it runs out of the box.
+# To analyse your own data, change work_folder and replace the values below.
+# Quote all dates so YAML does not turn them into numbers.
+
+# One folder per analysis (create a new one for a new analysis). Layout:
+#   <work_folder>/*.csv              raw export (downloaded, or placed here by hand);
+#                                    with several, the most recently modified is used
+#   <work_folder>/graphs/            PNG figures
+#   <work_folder>/derived/           filtered CSVs
+#   <work_folder>/report/            interactive HTML report
+# Example for your own data: 'C:\Users\you\Documents\glaucoma\2026-12-analysis'
+work_folder: 'examples/synthetic'
+
+# true: download the latest CSV from the iCare portal into
+# <work_folder>/measurements.csv before analysing (needs ICARE_EMAIL / ICARE_PASSWORD
+# in .env, see .env.example).
+download_fresh_csv: false
+
+# Plausibility filtering per eye (mmHg). OD = right eye, OS = left eye.
+# Readings below min or above max are dropped. Leave a limit out (or set it
+# to 0) and nothing is filtered on that side. These values catch the synthetic
+# sensor glitches (readings of 0-2 and 58-71 mmHg).
+filtering:
+  od:
+    min: 5
+    max: 40
+  os:
+    min: 5
+    max: 40
+
+# Days to drop from every analysis and output, YYMMDD (e.g. corrupted days).
+# The synthetic data has one day of garbage readings.
+dates_to_exclude:
+  - '250920'
+
+# Daily stats lines (median + IQR band, IQR, daily max): one figure per eye and
+# per [start, end] period. The end can be a date or "today" (includes all of today's
+# readings). A short window keeps the figure readable.
+stats_lines_periods:
+  - ['2025-03-01', '2025-06-01']
+
+# Window of the "IOP over time" figure (both eyes): only the last N months of data are plotted.
+time_plot_window_months: 2
+
+# Clinical events drawn on the plots: [YYMMDD, label].
+# Suggested convention: "+" starts a treatment, "-" stops it (labels are free text).
+annotations:
+  od:
+    - ['250401', 'Drug A +']
+    - ['250731', 'Drug A -']
+    - ['250916', 'Drug A +, Drug B +']
+    - ['260201', 'Drug A -']
+  os:
+    - ['250401', 'Drug A +']
+    - ['250731', 'Drug A -']
+    - ['250916', 'Drug A +, Drug B +']
+    - ['260115', 'Procedure X']
+    - ['260201', 'Drug A -']
+
+# Periods compared in the HTML report: [start, end, label] (YYYY-MM-DD).
+# The left-eye ones also drive the per-period PNGs.
+# Use "today" as the end of the ongoing period so it includes the latest data.
+# Either list may be empty.
+medication_periods:
+  od:
+    - ['2025-01-01', '2025-04-01', 'No medication']
+    - ['2025-04-01', '2025-08-01', 'Drug A']
+    - ['2025-08-01', '2025-09-16', 'Washout']
+    - ['2025-09-16', '2026-02-01', 'Drug A + Drug B']
+    - ['2026-02-01', '2026-07-01', 'Drug B']
+  os:
+    - ['2025-01-01', '2025-04-01', 'No medication']
+    - ['2025-04-01', '2025-08-01', 'Drug A']
+    - ['2025-08-01', '2025-09-16', 'Washout']
+    - ['2025-09-16', '2026-02-01', 'Drug A + Drug B']
+    - ['2026-02-01', '2026-07-01', 'Drug B']
