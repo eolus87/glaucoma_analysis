@@ -2,7 +2,7 @@
 
 This note records the problem, the constraints and the decisions behind the project,
 written the way a deployment would be scoped. It describes what the repository does
-today. Items that only the author can answer are marked `TODO(owner)`.
+today.
 
 ## The problem
 
@@ -19,8 +19,8 @@ changed between treatment periods, for each eye, without hand-editing a spreadsh
 - **A clinician reading the output.** The deliverable is a set of figures and one HTML
   report that opens offline, not a dashboard that needs hosting.
 
-`TODO(owner)`: how this was actually used, by whom, and how often. Say only what you are
-comfortable publishing; the repository itself makes no claim about the author's health.
+It has been used in both roles: by a patient to keep track of their pressures, and by a
+clinician to review a patient's pressures quickly and comprehensively.
 
 ## Constraints
 
@@ -52,14 +52,14 @@ comfortable publishing; the repository itself makes no claim about the author's 
 
 - **Diagnosis or treatment advice.** The tool visualises measurements. The README and the
   demo page say so explicitly. The report itself carries no such notice, so anyone sharing
-  a real report should add context. `TODO(owner)`: whether to add a footer to the report.
+  a real report should add context.
 - **Support for other devices or portals.** Only the iCare HOME2 export is supported and
   tested. The parser and the download step are specific to it.
 - **A significance test between treatment periods.** The report shows descriptive
   statistics and a per-period linear trend with a 95% confidence interval, and no
-  hypothesis test. `TODO(owner)`: your reasoning for leaving it out.
-- **A hosted service.** It runs locally on one machine. `TODO(owner)`: the reason (data
-  sensitivity, effort, or both).
+  hypothesis test. Something to work on in the future.
+- **A hosted service.** It runs locally on one machine. Something to work on in the future.
+- **An MCP server to drive the pipeline from an agent harness.** Planned.
 
 ## Handover
 
@@ -91,10 +91,11 @@ more than the tool:
 - **Conventions in writing.** Code style (import grouping, private names, public functions
   first) was set by the author and applied across the repository.
 
-`TODO(owner)`: which parts of the original pipeline (before the tests) were written with
-an assistant, and how you reviewed its output.
+The project began as a hobby, written by hand, so the design principles are the author's
+own. More recently much of the modification and code has been written with Claude
+(Sonnet 5.5), keeping the author's style.
 
 ## Post-deployment review
 
-`TODO(owner)`: what you would change after using the pipeline for a few months. The known
-technical limits are listed in the README under "Limitations and next steps".
+The repository would need further work on two fronts: technical capability, such as
+statistical testing between periods, and infrastructure, such as the MCP server above.
