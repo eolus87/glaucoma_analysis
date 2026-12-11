@@ -1,0 +1,59 @@
+name: Live demo
+
+# Builds the report from the bundled synthetic data and publishes it on GitHub Pages.
+# Needs Settings > Pages > Source = "GitHub Actions" to be enabled once.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --locked
+
+      - name: Build the report from the synthetic data
+        run: uv run python main.py --config config/config.example.yaml
+
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp docs/demo/index.html _site/index.html
+          cp examples/synthetic/report/iop_report.html _site/report.html
+          test -s _site/report.html
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

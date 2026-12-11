@@ -34,6 +34,26 @@ jobs:
 
       - name: End-to-end smoke test on the synthetic data
         # Runs the whole pipeline (cleaning, figures, HTML report) on the bundled example.
+        run: uv run python main.py --config config/config.example.yaml
+
+      - name: Check that every kind of output was written
+        # A non-empty file for each output the README promises: cleaned CSVs for both
+        # eyes, every figure family, and the report.
         run: |
-          uv run python main.py --config config/config.example.yaml
-          test -s examples/synthetic/report/iop_report.html
+          cd examples/synthetic
+          for f in derived/measurements_od_filtered.csv derived/measurements_os_filtered.csv report/iop_report.html; do
+            test -s "$f" || { echo "missing or empty: $f"; exit 1; }
+          done
+          for pattern in 'time_plot_both_eyes_*' 'weekly_heatmap_OD_*' 'weekly_heatmap_OS_*' \
+                         'daily_stats_lines_*' 'iop_distribution_*' 'combined_dist_box_*'; do
+            ls graphs/$pattern.png > /dev/null 2>&1 || { echo "no figure matches graphs/$pattern.png"; exit 1; }
+          done
+          echo "all expected outputs present"
+
+      - name: Keep the synthetic report
+        if: matrix.python-version == '3.13'
+        uses: actions/upload-artifact@v7
+        with:
+          name: synthetic-iop-report
+          path: examples/synthetic/report/iop_report.html
+          if-no-files-found: error

@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/eolus87/glaucoma_analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/eolus87/glaucoma_analysis/actions/workflows/ci.yml)
 
+**[Live demo](https://eolus87.github.io/glaucoma_analysis/)**: the interactive report, built from synthetic data and opened in your browser. · **[Discovery note](docs/discovery-note.md)**: the problem, constraints and decisions.
+
 A config-driven Python pipeline that turns a clinic portal's raw home-tonometry
 export into a folder of figures and an interactive report a clinician can read.
 It logs in to the portal, downloads the data, cleans it, and compares
@@ -122,6 +124,27 @@ Problems found while preparing this repository for handover, and what was done:
   Playwright browser is installed; this is now an explicit step in the runbook.
 
 The first three are covered by regression tests (see [Tests](#tests)).
+
+## Limitations and next steps
+
+- **One device, one portal.** It is tested only with the iCare HOME2 export. The parser
+  expects that export's columns, and the download step drives that portal's pages. Another
+  device or portal needs a new parser and a new download step.
+- **The download is the fragile part.** Playwright finds elements by their labels and a
+  few element ids (the country selector and the chart's export button). A redesign of the
+  portal can break it. It saves a screenshot on failure, and putting the CSV in
+  `work_folder` by hand bypasses it. It cannot be tested in CI, because it needs real
+  credentials, so only the analysis is covered by tests.
+- **Descriptive statistics only.** The report gives per-period statistics and a linear
+  trend with a 95% confidence interval. It runs no significance test between treatment
+  periods, so a visible difference between two periods is not tested for chance.
+- **Cleaning is rule-based.** Fixed plausibility limits and a hand-written list of
+  corrupted days. Nothing detects new outliers on its own.
+- **Next:** replace the pandas `inplace=True` calls in `preprocessing/` (pandas has
+  deprecated them, and the test configuration currently silences the warning); add a
+  parser test against a second, deliberately changed export so a column change fails
+  loudly; add a significance test between treatment periods; put a parser interface in front of the export
+  format so another device is a new class, not a rewrite.
 
 ## Runbook
 
@@ -264,7 +287,10 @@ plotting/plotter.py            Static figure generation.
 reporting/                     Interactive HTML report (Python + template).
 examples/                      Synthetic demo data and its generator.
 docs/images/                   Figures used in this README.
-.github/workflows/ci.yml       Continuous integration: tests and a pipeline smoke test.
+docs/discovery-note.md         Problem, constraints, decisions and what was not built.
+docs/demo/index.html           Landing page of the live demo (explains the data is synthetic).
+.github/workflows/ci.yml       Continuous integration: tests, a pipeline run and output checks.
+.github/workflows/pages.yml    Builds the report from synthetic data and publishes the live demo.
 tests/                         pytest suite and its shared fixtures (synthetic data only).
 pyproject.toml / uv.lock       Dependencies and lockfile (uv).
 LICENSE                        MIT.
