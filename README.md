@@ -1,5 +1,7 @@
 # Home-tonometry (IOP) analysis pipeline
 
+[![Tests](https://github.com/eolus87/glaucoma_analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/eolus87/glaucoma_analysis/actions/workflows/ci.yml)
+
 A config-driven Python pipeline that turns a clinic portal's raw home-tonometry
 export into a folder of figures and an interactive report a clinician can read.
 It logs in to the portal, downloads the data, cleans it, and compares
@@ -222,6 +224,9 @@ uv run pytest tests/test_config_loader.py  # one file
 uv run pytest -k today -v                  # tests whose name contains "today"
 ```
 
+The same suite runs on every push and pull request through GitHub Actions (Python 3.11
+and 3.13), followed by an end-to-end run of the whole pipeline on the synthetic data.
+
 The first three entries under [Failures and fixes](#failures-and-fixes) have tests that
 fail if the problem comes back (the browser dependency is an install step, so it
 cannot be unit-tested):
@@ -259,6 +264,7 @@ plotting/plotter.py            Static figure generation.
 reporting/                     Interactive HTML report (Python + template).
 examples/                      Synthetic demo data and its generator.
 docs/images/                   Figures used in this README.
+.github/workflows/ci.yml       Continuous integration: tests and a pipeline smoke test.
 tests/                         pytest suite and its shared fixtures (synthetic data only).
 pyproject.toml / uv.lock       Dependencies and lockfile (uv).
 LICENSE                        MIT.
@@ -271,4 +277,5 @@ so the script can be run cell by cell as well as end to end.
 ## Links and licence
 
 - [iCare HOME2 tonometer](https://www.icare-world.com/us/product/icare-home2/): the device this was tested with (manufacturer page).
+- Source: [github.com/eolus87/glaucoma_analysis](https://github.com/eolus87/glaucoma_analysis).
 - Licence: MIT, see [LICENSE](LICENSE).
