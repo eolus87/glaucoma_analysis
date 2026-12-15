@@ -93,6 +93,16 @@ def read_metadata(store_dir):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def update_metadata(store_dir, **fields):
+    """Set keys in the metadata file, keeping every other key. Used by code that keeps its own state there."""
+    store_dir = Path(store_dir)
+    with STORE_LOCK:
+        store_dir.mkdir(parents=True, exist_ok=True)
+        metadata = read_metadata(store_dir)
+        metadata.update(fields)
+        __atomic_write(store_dir / METADATA_FILE, lambda handle: json.dump(metadata, handle, indent=2))
+
+
 def __parse_export(raw_csv_path):
     """Read an export into one long frame of readings, the device types and the count of ignored rows."""
     try:
