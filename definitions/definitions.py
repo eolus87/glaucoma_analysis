@@ -1,6 +1,6 @@
 """
 Definitions shared by the whole project: the clinical reference levels, the two eyes and
-the body postures the device reports.
+the body postures and reading qualities the device reports.
 
 This module imports nothing from the rest of the project, so every other package can
 import it. Anything several modules must agree on belongs here (a value defined in two
@@ -60,3 +60,21 @@ POSTURES = (
             marker="D", marker_size=26, plotted=True),
 )
 PLOTTED_POSTURES = tuple(posture for posture in POSTURES if posture.plotted)
+
+
+@dataclass(frozen=True)
+class Quality:
+    """
+    A reading quality as the device reports it. The export carries it twice, as a label
+    ('Excellent') and as a number (`Quality ... raw`); the two always pair one to one. The
+    pipeline keeps only the number, and the label is looked up here.
+    """
+    code: int    # the number in `Quality ... raw`; the smaller, the better
+    name: str    # the device's own label, exactly as in the export
+
+
+QUALITIES = (
+    Quality(code=0, name="Excellent"),
+    Quality(code=1, name="Good"),
+    Quality(code=2, name="Satisfactory"),
+)

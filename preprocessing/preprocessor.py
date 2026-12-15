@@ -5,6 +5,9 @@ from datetime import date
 # Third party libraries
 import pandas as pd
 
+# Custom libraries
+from definitions import EYES
+
 logger = logging.getLogger(__name__)
 
 
@@ -69,10 +72,10 @@ def clean_measurements(df_od, df_os, iop_limits, dates_to_exclude):
     config.load_config. Returns the cleaned (df_od, df_os).
     """
     cleaned = []
-    for label, df in (("OD", df_od), ("OS", df_os)):
-        limits = iop_limits[label.lower()]
-        df = filter_iop(df, limits["min"], limits["max"], label=label)
-        cleaned.append(exclude_dates(df, dates_to_exclude, label=label))
+    for eye, df in zip(EYES, (df_od, df_os)):
+        limits = iop_limits[eye.key]
+        df = filter_iop(df, limits["min"], limits["max"], label=eye.short)
+        cleaned.append(exclude_dates(df, dates_to_exclude, label=eye.short))
     return tuple(cleaned)
 
 

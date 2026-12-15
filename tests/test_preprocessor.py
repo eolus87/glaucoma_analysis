@@ -148,6 +148,17 @@ def test_cleaning_without_excluded_days_still_applies_limits(raw_od, raw_os):
     assert len(raw_os) - len(df_os) == GLITCHES_OUTSIDE_LIMITS["os"]
 
 
+def test_each_eye_is_cleaned_with_its_own_limits(raw_od, raw_os):
+    only_od_capped = {"od": {"min": None, "max": 12}, "os": {"min": None, "max": None}}
+    df_od, df_os = clean_measurements(raw_od, raw_os, only_od_capped, [])
+    assert df_od["IOP"].max() <= 12 and len(df_od) < len(raw_od)
+    assert len(df_os) == len(raw_os)                          # the left eye's limits are open
+    only_os_capped = {"od": {"min": None, "max": None}, "os": {"min": None, "max": 12}}
+    df_od, df_os = clean_measurements(raw_od, raw_os, only_os_capped, [])
+    assert len(df_od) == len(raw_od)
+    assert df_os["IOP"].max() <= 12 and len(df_os) < len(raw_os)
+
+
 def test_cleaning_does_not_modify_the_raw_data(raw_od, raw_os):
     before = (len(raw_od), len(raw_os))
     limits = {eye: dict(PLAUSIBLE_LIMITS) for eye in EYES}

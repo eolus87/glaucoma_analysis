@@ -5,6 +5,7 @@ import dataclasses
 # Third party libraries
 import matplotlib
 import matplotlib.pyplot as plt
+import pandas as pd
 import pytest
 from matplotlib.colors import is_color_like
 
@@ -19,9 +20,12 @@ from definitions import (
     IOP_THRESHOLD,
     PLOTTED_POSTURES,
     POSTURES,
+    QUALITIES,
     Posture,
 )
 from plotting.plotter import plot_distribution_plus_tod_boxplot_between_dates
+
+from tests.helpers import SYNTHETIC_CSV
 
 OS = "Left Eye (OS)"
 START, END = "2025-03-01", "2025-06-01"   # inside the synthetic data
@@ -78,6 +82,23 @@ def test_every_posture_in_the_data_has_a_definition(raw_od, raw_os):
     defined = {posture.name for posture in POSTURES}
     assert set(raw_od["Posture"]) <= defined and set(raw_os["Posture"]) <= defined
     assert set(raw_od["Posture"]) == defined      # the synthetic data exercises all three
+
+
+def test_the_qualities_are_the_devices_three_labels_from_best_to_worst():
+    assert [(quality.code, quality.name) for quality in QUALITIES] == [(0, "Excellent"), (1, "Good"), (2, "Satisfactory")]
+
+
+def test_quality_codes_and_names_are_unique():
+    assert len({quality.code for quality in QUALITIES}) == len(QUALITIES)
+    assert len({quality.name for quality in QUALITIES}) == len(QUALITIES)
+
+
+def test_every_quality_in_the_data_has_a_definition_and_the_label_pairs_with_the_code():
+    export = pd.read_csv(SYNTHETIC_CSV, sep=";", dtype=str)
+    names = {str(quality.code): quality.name for quality in QUALITIES}
+    for eye in ("OD", "OS"):
+        pairs = export[[f"Quality {eye} raw", f"Quality {eye}"]].dropna().drop_duplicates()
+        assert {(code.split(".")[0], label) for code, label in pairs.itertuples(index=False)} == set(names.items())
 
 
 def test_a_posture_is_a_posture_record():
