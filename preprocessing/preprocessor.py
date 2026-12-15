@@ -1,3 +1,6 @@
+# Standard libraries
+from datetime import date
+
 # Third party libraries
 import pandas as pd
 
@@ -123,3 +126,31 @@ def align_range_to_weeks(start_date, end_date, last_reading=None):
         last_day_end = pd.to_datetime(last_reading).normalize() + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
         end = min(end, last_day_end)
     return start, end
+
+
+def iso_year_range(year):
+    """
+    First and last day of an ISO year, as Timestamps: the Monday of its week 1 and the
+    Sunday of its last week (52 or 53). Whole weeks only, so no week is shared with
+    the neighbouring year.
+    """
+    first = date.fromisocalendar(year, 1, 1)
+    last_week = date(year, 12, 28).isocalendar().week  # 28 December is always in the last ISO week
+    return pd.Timestamp(first), pd.Timestamp(date.fromisocalendar(year, last_week, 7))
+
+
+def period_edge_windows(start_date, end_date, months=2):
+    """
+    Windows that compare the beginning and the end of a period.
+
+    Returns [(name, start, end), ...]: the first `months` months and the last `months`
+    months of the period. When the period is shorter than twice that, the two windows
+    would overlap, so it returns the whole period once.
+    """
+    start = pd.to_datetime(start_date)
+    end = pd.to_datetime(end_date)
+    first_end = start + pd.DateOffset(months=months)
+    last_start = end - pd.DateOffset(months=months)
+    if last_start < first_end:
+        return [("whole period", start, end)]
+    return [(f"first {months} months", start, first_end), (f"last {months} months", last_start, end)]

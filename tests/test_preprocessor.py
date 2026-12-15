@@ -12,6 +12,8 @@ from preprocessing.preprocessor import (
     drop_days_without_readings,
     exclude_dates,
     filter_iop,
+    iso_year_range,
+    period_edge_windows,
 )
 from tests.helpers import (
     CLEANED_READINGS,
@@ -191,3 +193,53 @@ def test_without_data_the_end_is_not_capped(last_reading):
 def test_data_ending_before_the_start_week_gives_an_empty_range():
     aligned_start, aligned_end = align_range_to_weeks("2026-12-14", "2026-12-20", pd.Timestamp(DATA_ENDS))
     assert aligned_end < aligned_start
+
+
+# ----------------------------------------------------------------------
+# iso_year_range: whole ISO weeks, so no week is shared between two years
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("year, first_day, last_day, weeks", [
+    pytest.param(2025, "2024-12-30", "2025-12-28", 52, id="starts_in_the_previous_calendar_year"),
+    pytest.param(2026, "2025-12-29", "2027-01-03", 53, id="a_53_week_year_ends_in_the_next_one"),
+    pytest.param(2024, "2024-01-01", "2024-12-29", 52, id="starts_on_a_monday"),
+])
+def test_iso_year_runs_from_monday_of_week_1_to_sunday_of_the_last_week(year, first_day, last_day, weeks):
+    first, last = iso_year_range(year)
+    assert (first, last) == (pd.Timestamp(first_day), pd.Timestamp(last_day))
+    assert first.weekday() == 0 and last.weekday() == 6
+    assert ((last - first).days + 1) // 7 == weeks
+
+
+def test_consecutive_iso_years_do_not_share_or_skip_a_day():
+    _, last = iso_year_range(2025)
+    first_next, _ = iso_year_range(2026)
+    assert first_next - last == pd.Timedelta(days=1)
+
+
+# ----------------------------------------------------------------------
+# period_edge_windows: first and last months of a period, or the whole period when it is short
+# ----------------------------------------------------------------------
+def test_a_long_period_gives_its_first_and_last_two_months():
+    windows = period_edge_windows("2025-04-01", "2025-12-01")
+    assert windows == [
+        ("first 2 months", pd.Timestamp("2025-04-01"), pd.Timestamp("2025-06-01")),
+        ("last 2 months", pd.Timestamp("2025-10-01"), pd.Timestamp("2025-12-01")),
+    ]
+
+
+def test_a_period_of_exactly_twice_the_window_gives_two_adjacent_windows():
+    names = [name for name, _, _ in period_edge_windows("2025-04-01", "2025-08-01")]
+    assert names == ["first 2 months", "last 2 months"]
+
+
+def test_a_period_shorter_than_twice_the_window_is_plotted_once_whole():
+    assert period_edge_windows("2025-01-01", "2025-04-01") == [
+        ("whole period", pd.Timestamp("2025-01-01"), pd.Timestamp("2025-04-01"))]
+
+
+def test_the_window_length_can_be_changed():
+    windows = period_edge_windows("2025-01-01", "2025-12-01", months=1)
+    assert [(name, start, end) for name, start, end in windows] == [
+        ("first 1 months", pd.Timestamp("2025-01-01"), pd.Timestamp("2025-02-01")),
+        ("last 1 months", pd.Timestamp("2025-11-01"), pd.Timestamp("2025-12-01")),
+    ]

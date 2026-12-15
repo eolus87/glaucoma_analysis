@@ -5,22 +5,39 @@
 #
 # As shipped it analyses the synthetic demo data in examples/synthetic (invented
 # readings, fictional "Drug A" / "Drug B" treatments), so it runs out of the box.
-# To analyse your own data, change work_folder and replace the values below.
+# To analyse your own data, change local.work_folder and replace the values below.
 # Quote all dates so YAML does not turn them into numbers.
 
-# One folder per analysis (create a new one for a new analysis). Layout:
-#   <work_folder>/*.csv              raw export (downloaded, or placed here by hand);
-#                                    with several, the most recently modified is used
-#   <work_folder>/graphs/            PNG figures
-#   <work_folder>/derived/           filtered CSVs
-#   <work_folder>/report/            interactive HTML report
-# Example for your own data: 'C:\Users\you\Documents\glaucoma\2026-12-analysis'
-work_folder: 'examples/synthetic'
+# Settings for running main.py on your own computer. Nothing outside main.py reads
+# this section, so a server that keeps its own data does not need it.
+local:
+  # One folder per analysis (create a new one for a new analysis). Layout:
+  #   <work_folder>/*.csv              raw export (downloaded, or placed here by hand);
+  #                                    with several, the most recently modified is used
+  #   <work_folder>/graphs/            PNG figures
+  #   <work_folder>/derived/           filtered CSVs
+  #   <work_folder>/report/            interactive HTML report
+  # Example for your own data: 'C:\Users\you\Documents\glaucoma\2026-12-analysis'
+  work_folder: 'examples/synthetic'
 
-# true: download the latest CSV from the iCare portal into
-# <work_folder>/measurements.csv before analysing (needs ICARE_EMAIL / ICARE_PASSWORD
-# in .env, see .env.example).
-download_fresh_csv: false
+  # true: download the latest CSV from the iCare portal into
+  # <work_folder>/measurements.csv before analysing (needs ICARE_EMAIL / ICARE_PASSWORD
+  # in .env, see .env.example).
+  download_fresh_csv: false
+
+# How much data the figures cover, in whole months. Both are optional; the values below
+# are the defaults. This section is not part of `local:` because any tool that draws these
+# figures shares it, not only main.py.
+analysis:
+  # The "most recent" figures (IOP over time for both eyes, daily stats lines and daily
+  # box plots) cover this many months back from the latest reading.
+  recent_months: 3
+
+  # For every medication period (washouts excluded) the first N and the last N months are
+  # plotted side by side as a histogram + time-of-day box plot, so the start of a treatment
+  # can be compared with its end. A period shorter than 2N months, where the two windows
+  # would overlap, is plotted once, whole.
+  period_edge_months: 2
 
 # Plausibility filtering per eye (mmHg). OD = right eye, OS = left eye.
 # Readings below min or above max are dropped. Leave a limit out (or set it
@@ -34,49 +51,50 @@ filtering:
     min: 5
     max: 40
 
+# Y-axis range (mmHg) of the figures, per eye. This only changes what is drawn: no reading is
+# removed from the data, the statistics or the report (that is what `filtering` is for), and a
+# reading outside the range is simply not visible. Leave a bound out and that side fits the
+# data (and the 21 mmHg line). The IOP-over-time figure shares one axis between the eyes, so
+# it spans both ranges.
+display_limits:
+  od:
+    min: 5
+    max: 28
+  os:
+    min: 5
+    max: 28
+
 # Days to drop from every analysis and output, YYMMDD (e.g. corrupted days).
 # The synthetic data has one day of garbage readings.
 dates_to_exclude:
   - '250920'
 
-# Daily stats lines (median + IQR band, IQR, daily max): one figure per eye and
-# per [start, end] period. The end can be a date or "today" (includes all of today's
-# readings). A short window keeps the figure readable.
-stats_lines_periods:
-  - ['2025-03-01', '2025-06-01']
-
-# Window of the "IOP over time" figure (both eyes): only the last N months of data are plotted.
-time_plot_window_months: 2
-
-# Clinical events drawn on the plots: [YYMMDD, label].
-# Suggested convention: "+" starts a treatment, "-" stops it (labels are free text).
-annotations:
-  od:
-    - ['250401', 'Drug A +']
-    - ['250731', 'Drug A -']
-    - ['250916', 'Drug A +, Drug B +']
-    - ['260201', 'Drug A -']
-  os:
-    - ['250401', 'Drug A +']
-    - ['250731', 'Drug A -']
-    - ['250916', 'Drug A +, Drug B +']
-    - ['260115', 'Procedure X']
-    - ['260201', 'Drug A -']
-
-# Periods compared in the HTML report: [start, end, label] (YYYY-MM-DD).
-# The left-eye ones also drive the per-period PNGs.
+# Treatment history per eye: [start, end) with a label. Define each period once:
+#   - the start of every period is drawn on the plots, labelled with the period's label;
+#   - the HTML report compares the periods;
+#   - main.py plots the first and last `analysis.period_edge_months` months of every
+#     period (the whole period if it is too short for both), except periods marked
+#     `washout: true`.
 # Use "today" as the end of the ongoing period so it includes the latest data.
-# Either list may be empty.
+# Periods may have gaps between them.
 medication_periods:
   od:
-    - ['2025-01-01', '2025-04-01', 'No medication']
-    - ['2025-04-01', '2025-08-01', 'Drug A']
-    - ['2025-08-01', '2025-09-16', 'Washout']
-    - ['2025-09-16', '2026-02-01', 'Drug A + Drug B']
-    - ['2026-02-01', '2026-07-01', 'Drug B']
+    - {start: '2025-01-01', end: '2025-04-01', label: 'No medication'}
+    - {start: '2025-04-01', end: '2025-08-01', label: 'Drug A'}
+    - {start: '2025-08-01', end: '2025-09-16', label: 'Washout', washout: true}
+    - {start: '2025-09-16', end: '2026-02-01', label: 'Drug A + Drug B'}
+    - {start: '2026-02-01', end: '2026-07-01', label: 'Drug B'}
   os:
-    - ['2025-01-01', '2025-04-01', 'No medication']
-    - ['2025-04-01', '2025-08-01', 'Drug A']
-    - ['2025-08-01', '2025-09-16', 'Washout']
-    - ['2025-09-16', '2026-02-01', 'Drug A + Drug B']
-    - ['2026-02-01', '2026-07-01', 'Drug B']
+    - {start: '2025-01-01', end: '2025-04-01', label: 'No medication'}
+    - {start: '2025-04-01', end: '2025-08-01', label: 'Drug A'}
+    - {start: '2025-08-01', end: '2025-09-16', label: 'Washout', washout: true}
+    - {start: '2025-09-16', end: '2026-02-01', label: 'Drug A + Drug B'}
+    - {start: '2026-02-01', end: '2026-07-01', label: 'Drug B'}
+
+# One-off clinical events drawn on the plots: [YYMMDD, label] (a surgery, a laser
+# session, a trip...). No need to repeat a period start here; if you do, the event's
+# label is used for that day instead of the period's.
+events:
+  od: []
+  os:
+    - ['260115', 'Procedure X']

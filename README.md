@@ -69,7 +69,7 @@ through a vendor portal, not an API. The data it produces is not analysis-ready:
 
 ```mermaid
 flowchart LR
-    Portal["Clinic portal<br/>(no API)"] -->|"Playwright download<br/>(optional)"| Raw["work_folder/*.csv<br/>raw export"]
+    Portal["Clinic portal<br/>(no API)"] -->|"Playwright download<br/>(optional)"| Raw["local.work_folder/*.csv<br/>raw export"]
     Manual["Manual export"] --> Raw
     Cfg["config.yaml + .env<br/>(git-ignored)"] --> Main
     Raw --> Main["main.py<br/>pipeline driver"]
@@ -81,7 +81,7 @@ flowchart LR
     Rep --> R["report/<br/>iop_report.html"]
 ```
 
-One folder per analysis (`work_folder`): the raw export sits in its root, and
+One folder per analysis (`local.work_folder`): the raw export sits in its root, and
 everything generated goes into `graphs/`, `derived/` and `report/`.
 
 ## Implementation
@@ -96,8 +96,9 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 
 Design choices worth knowing:
 
-- **Everything is configuration.** Thresholds, periods, treatment annotations and
-  excluded days are data, not code.
+- **Everything is configuration.** Thresholds, treatment periods, one-off events and
+  excluded days are data, not code. A period is defined once; its start is annotated
+  on the plots automatically.
 - **One cleaning step.** Filtering and day exclusion happen once, up front, rather
   than separately inside each plot.
 - **Reproducible install.** Dependencies are locked with `uv`.
@@ -129,7 +130,7 @@ The first three are covered by regression tests (see [Tests](#tests)).
 - **The download is the fragile part.** Playwright finds elements by their labels and a
   few element ids (the country selector and the chart's export button). A redesign of the
   portal can break it. It saves a screenshot on failure, and putting the CSV in
-  `work_folder` by hand bypasses it. It cannot be tested in CI, because it needs real
+  `local.work_folder` by hand bypasses it. It cannot be tested in CI, because it needs real
   credentials, so only the analysis is covered by tests.
 - **Descriptive statistics only.** The report gives per-period statistics and a linear
   trend with a 95% confidence interval. It runs no significance test between treatment
@@ -165,11 +166,11 @@ the plausibility limits and `dates_to_exclude` have something to catch.
 
 ### Your own data
 
-1. In `config/config.yaml`, set `work_folder` to a new folder for this analysis and
-   replace the filter limits, annotations and treatment periods with your own.
+1. In `config/config.yaml`, set `local.work_folder` to a new folder for this analysis and
+   replace the filter limits, treatment periods and events with your own.
 2. Get the export into that folder, either:
-   - **by hand:** put the CSV from the portal in `work_folder`; or
-   - **automatically:** set `download_fresh_csv: true`, then do this once per machine:
+   - **by hand:** put the CSV from the portal in `local.work_folder`; or
+   - **automatically:** set `local.download_fresh_csv: true`, then do this once per machine:
 
      ```bash
      uv run playwright install chromium   # the browser the download drives
@@ -180,7 +181,7 @@ the plausibility limits and `dates_to_exclude` have something to catch.
 `config/config.yaml` and `.env` are git-ignored; the `*.example` files are
 tracked. To use another config: `uv run python main.py --config path/to/config.yaml`.
 
-**One folder per analysis.** Create a new `work_folder` for each analysis:
+**One folder per analysis.** Create a new `local.work_folder` for each analysis:
 
 ```
 <work_folder>/
@@ -196,10 +197,10 @@ tracked. To use another config: `uv run python main.py --config path/to/config.y
 
 | Symptom | Likely cause and fix |
 | --- | --- |
-| `No .csv file found in ...` | Put an export in `work_folder`, or set `download_fresh_csv: true`. |
+| `No .csv file found in ...` | Put an export in `local.work_folder`, or set `local.download_fresh_csv: true`. |
 | Download step fails | The portal changed or login failed. Check `download_failure.png` next to the data, and run `uv run python download_measurements.py <path> --headed` to watch it. |
 | `Executable doesn't exist` | Run `uv run playwright install chromium`. |
-| Config error at startup | The message names the offending key. Compare with `config/config.example.yaml`. |
+| Config error at startup | The message names the offending key. Compare with `config/config.example.yaml`. A config from before the `local:` section is rejected with a hint on where each old key went. |
 
 ## Configuration reference
 
@@ -207,26 +208,31 @@ Quote all dates in the YAML so they are not parsed as numbers.
 
 | Key | Purpose |
 | --- | --- |
-| `work_folder` | One folder per analysis (see above). |
-| `download_fresh_csv` | If `true`, downloads the latest CSV into `<work_folder>/measurements.csv` before analysing. Needs `ICARE_EMAIL`, `ICARE_PASSWORD` and `ICARE_COUNTRY` (the country chosen on the portal login page) in `.env`. |
+| `local.work_folder` | One folder per analysis (see above). Only `main.py` reads the `local` section. |
+| `local.download_fresh_csv` | If `true`, downloads the latest CSV into `<work_folder>/measurements.csv` before analysing. Needs `ICARE_EMAIL`, `ICARE_PASSWORD` and `ICARE_COUNTRY` (the country chosen on the portal login page) in `.env`. |
+| `analysis.recent_months` | Months back from the latest reading covered by the "most recent" figures: IOP over time (both eyes), daily stats lines and daily box plots. Default 3. Not part of `local`, so other tools can share it. |
+| `analysis.period_edge_months` | For every medication period that is not a washout, the first and the last N months are compared as a histogram + time-of-day box plot. A period too short for both windows (under 2N months) is plotted once, whole. Default 2. |
 | `filtering.od` / `filtering.os` | Plausibility limits per eye, each with `min` and `max` (mmHg). Readings outside them are dropped; a limit that is missing or `0` filters nothing. |
+| `display_limits.od` / `display_limits.os` | Y-axis range of the figures per eye, each with `min` and `max` (mmHg). Display only: nothing is removed from the data, the statistics or the report, so a reading outside the range is just not drawn. A missing bound fits the data. The IOP-over-time figure shares one axis, so it spans both eyes' ranges. |
 | `dates_to_exclude` | Days to drop from every analysis and output, `YYMMDD`. |
-| `stats_lines_periods` | List of `[start, end]` dates (end may be a date or `today`). One daily stats-lines figure is drawn per eye and period. |
-| `time_plot_window_months` | Window of the "IOP over time" figure for both eyes: only the last N months are plotted. |
-| `annotations.od` / `annotations.os` | Clinical events `[YYMMDD, label]` drawn as vertical markers per eye. Labels are free text (convention: `+` starts a treatment, `-` stops it). |
-| `medication_periods.od` / `.os` | `[start, end, label]` periods compared in the HTML report (the left-eye ones also drive the per-period PNGs). Use `today` as the end of the ongoing period. |
+| `medication_periods.od` / `.os` | Treatment periods, each `{start, end, label}` with an optional `washout: true`. Use `today` as the end of the ongoing period; gaps between periods are allowed. The start of each period is drawn on the plots with its label, the HTML report compares the periods, and `main.py` plots the first and last `analysis.period_edge_months` months of every period that is not a washout. |
+| `events.od` / `events.os` | One-off clinical events `[YYMMDD, label]` drawn as vertical markers per eye (a surgery, a laser session, a trip). An event on the day a period starts replaces that period's automatic label. |
 
 ## Outputs
 
 - **`derived/`**: `measurements_od_filtered.csv`, `measurements_os_filtered.csv`
   (the cleaned, eye-split data).
 - **`graphs/`**:
-  - `iop_vs_time_both_eyes_raw_<start>_to_<end>.png`: raw IOP over time for both
-    eyes, over the last `time_plot_window_months` months.
-  - `daily_stats_lines_<eye>_<start>_to_<end>.png`: daily median with its IQR
-    band, daily IQR, and daily maximum.
-  - `combined_dist_box_*`: histogram and time-of-day box plot per left-eye
-    medication period, with the 21 mmHg threshold marked.
+  - `weekly_box_plot_<eye>_<start>_to_<end>.png`: the full history as one box per ISO
+    week, one figure per eye and ISO year (whole weeks, Monday to Sunday; the current
+    year stops at the last day with data).
+  - `combined_dist_box_<eye>_<start>_to_<end>_<period>_<window>.png`: histogram and
+    time-of-day box plot, with the 21 mmHg threshold marked, for the first and last
+    `analysis.period_edge_months` months of every medication period (a period too short
+    for both windows is plotted once, whole). Periods marked `washout: true` are skipped.
+  - The last `analysis.recent_months` months of data: `iop_vs_time_both_eyes_raw_<start>_to_<end>.png` (both
+    eyes), and per eye `daily_stats_lines_<eye>_...png` (daily median with its IQR
+    band, daily IQR, daily maximum) and `daily_box_plot_<eye>_...png` (one box per day).
 - **`report/iop_report.html`**: weekly explorer and medication-period comparison
   (statistics, time-of-day profile, box plots, linear trend) for both eyes.
 

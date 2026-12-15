@@ -77,13 +77,14 @@ def __period_slice(df, start, end):
 
 
 def __period_payload(df, periods):
-    """Per period: IOP values and time of day (hours) of every reading."""
+    """Per period: IOP values and time of day (hours) of every reading, and the days with readings."""
     out = []
-    for start, end, _ in periods:
+    for start, end, *_ in periods:
         sub = __period_slice(df, start, end)
         ts = pd.to_datetime(sub["Date / Time"])
         out.append({"iop": sub["IOP"].round(1).tolist(),
-                    "tod": (ts.dt.hour + ts.dt.minute / 60).round(3).tolist()})
+                    "tod": (ts.dt.hour + ts.dt.minute / 60).round(3).tolist(),
+                    "days": int(ts.dt.normalize().nunique())})
     return out
 
 
@@ -95,7 +96,7 @@ def __regression_payload(df, periods, min_days=5):
     out = {}
     for metric, agg in REGRESSION_METRICS.items():
         per_period = []
-        for start, end, _ in periods:
+        for start, end, *_ in periods:
             sub = __period_slice(df, start, end)
             daily = sub.groupby(pd.to_datetime(sub["Date / Time"]).dt.normalize())["IOP"].agg(agg)
             if len(daily) < min_days:
@@ -127,7 +128,7 @@ def __build_grid(df):
 def build_report(eyes, periods, threshold, output_path, filename="iop_report.html"):
     """
     eyes: {'OD': dict(df=raw readings with Week-Year, annotations=[...]), 'OS': {...}}
-    periods: {'OD': [(start, end, label), ...], 'OS': [...]}
+    periods: {"OD": [(start, end, label, ...), ...], "OS": [...]}  (fields after the label are ignored)
     """
     step = int(pd.Timedelta(GRID_STEP).total_seconds() // 60)
     for e in eyes.values():
@@ -138,7 +139,7 @@ def build_report(eyes, periods, threshold, output_path, filename="iop_report.htm
         "eyes": {
             name: {
                 "weekly": dict(__weekly_payload(e["df"], e["annotations"]), grid=__grid_payload(e["grid"], step)),
-                "periods": [{"start": s, "end": en, "label": c} for s, en, c in periods[name]],
+                "periods": [{"start": s, "end": en, "label": c} for s, en, c, *_ in periods[name]],
                 "periodData": {
                     "raw": __period_payload(e["df"], periods[name]),
                     "resampled": __period_payload(e["grid"], periods[name]),

@@ -180,7 +180,7 @@ document.getElementById('popBtn').onclick = () => {
 /* ---------- medication periods ---------- */
 function periodSeries() {
   const E = DATA.eyes[state.eye];
-  return E.periods.map((p,i) => ({i, label:p.label, color:PAL[i%PAL.length], iop:E.periodData[state.data][i].iop, tod:E.periodData[state.data][i].tod, range:p.start+' → '+p.end}))
+  return E.periods.map((p,i) => ({i, label:p.label, color:PAL[i%PAL.length], iop:E.periodData[state.data][i].iop, tod:E.periodData[state.data][i].tod, days:E.periodData[state.data][i].days, range:p.start+' → '+p.end}))
     .filter(s => s.iop.length);
 }
 const fmtP = p => p < 0.001 ? '<0.001' : p.toFixed(3);
@@ -188,8 +188,8 @@ function renderMeds() {
   const S = periodSeries();
   const thrH = {type:'line',xref:'paper',x0:0,x1:1,y0:DATA.threshold,y1:DATA.threshold,line:{color:'#c0392b',dash:'dash',width:1}};
   document.getElementById('statsTable').innerHTML =
-    '<tr><th>Period</th><th>Dates</th><th>n</th><th>Mean</th><th>Median</th><th>SD</th><th>p5</th><th>p95</th><th>Max</th><th>% ≥ '+DATA.threshold+'</th></tr>' +
-    S.map(s => `<tr><td><span class="sw" style="background:${s.color}"></span>${s.label}</td><td>${s.range}</td><td>${s.iop.length}</td>
+    '<tr><th>Period</th><th>Dates</th><th>Samples</th><th>Days</th><th>Mean</th><th>Median</th><th>SD</th><th>p5</th><th>p95</th><th>Max</th><th>% ≥ '+DATA.threshold+'</th></tr>' +
+    S.map(s => `<tr><td><span class="sw" style="background:${s.color}"></span>${s.label}</td><td>${s.range}</td><td>${s.iop.length}</td><td>${s.days}</td>
       <td>${fmt(mean(s.iop))}</td><td>${fmt(pct(s.iop,.5))}</td><td>${fmt(sd(s.iop))}</td><td>${fmt(pct(s.iop,.05))}</td>
       <td>${fmt(pct(s.iop,.95))}</td><td>${fmt(Math.max(...s.iop),0)}</td><td>${fmt(100*s.iop.filter(v=>v>=DATA.threshold).length/s.iop.length)}</td></tr>`).join('');
 

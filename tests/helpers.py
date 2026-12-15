@@ -23,14 +23,15 @@ DAYS_WITHOUT_READINGS = ["2025-02-14", "2025-06-03", "2025-06-04", "2025-06-05",
                          "2025-06-06", "2025-06-07", "2025-11-23"]
 
 # Smallest config that passes validation. Tests copy it and change one thing.
+# The event on 2025-04-01 sits on the start of the "Drug A" period on purpose: it must win.
+VALID_PERIODS = [
+    {"start": "2025-01-01", "end": "2025-04-01", "label": "No medication"},
+    {"start": "2025-04-01", "end": "today", "label": "Drug A"},
+]
 VALID_CONFIG = {
-    "work_folder": "examples/synthetic",
+    "local": {"work_folder": "examples/synthetic"},
     "filtering": {"od": dict(PLAUSIBLE_LIMITS), "os": dict(PLAUSIBLE_LIMITS)},
     "dates_to_exclude": [CORRUPTED_DAY],
-    "stats_lines_periods": [["2025-03-01", "2025-06-01"]],
-    "annotations": {"od": [["250401", "Drug A +"]], "os": [["250401", "Drug A +"]]},
-    "medication_periods": {
-        "od": [["2025-01-01", "2025-04-01", "No medication"], ["2025-04-01", "today", "Drug A"]],
-        "os": [["2025-01-01", "2025-04-01", "No medication"], ["2025-04-01", "today", "Drug A"]],
-    },
+    "events": {"od": [["250401", "Drug A +"]], "os": [["250401", "Drug A +"]]},
+    "medication_periods": {"od": VALID_PERIODS, "os": VALID_PERIODS},
 }

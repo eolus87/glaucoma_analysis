@@ -34,7 +34,7 @@ clinician to review a patient's pressures quickly and comprehensively.
 
 ## Decisions
 
-- **Configuration, not code.** Thresholds, treatment periods, annotations and excluded
+- **Configuration, not code.** Thresholds, treatment periods, events and excluded
   days are data. A bad value stops the run at startup instead of producing a quietly wrong
   figure.
 - **Clean once.** Limits and excluded days are applied in a single step before any plot or

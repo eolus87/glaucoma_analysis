@@ -80,6 +80,20 @@ def test_excluded_day_is_absent_from_every_report_payload(eye, position, cleaned
     assert len(september["iop"]) == len(in_september)
 
 
+def test_period_payload_counts_the_days_with_readings(cleaned):
+    od = cleaned[0]
+    payload = __period_payload(od, [("2025-09-01", "2025-10-01", "September")])[0]
+    in_september = od[(od["Date / Time"] >= "2025-09-01") & (od["Date / Time"] <= "2025-10-01")]
+    # Independent of the code under test: the distinct calendar dates among the readings.
+    assert payload["days"] == len({str(t)[:10] for t in in_september["Date / Time"]})
+    assert 0 < payload["days"] < len(payload["iop"])   # several readings a day, so days differ from samples
+
+
+def test_period_payload_without_readings_has_zero_days(cleaned):
+    payload = __period_payload(cleaned[0], [("2020-01-01", "2020-02-01", "Empty")])[0]
+    assert payload["days"] == 0 and payload["iop"] == []
+
+
 def test_without_cleaning_the_excluded_day_would_be_in_the_payload(raw_od):
     """Sensitivity check: the assertion above only means something if the raw data has the day."""
     weekly = __weekly_payload(__with_weeks(raw_od), [])
@@ -92,9 +106,10 @@ def test_without_cleaning_the_excluded_day_would_be_in_the_payload(raw_od):
 @pytest.fixture
 def last_day_period_end(write_config):
     """The period end that `today` resolves to when today is the last day of the export."""
-    cfg = load_config(write_config(stats_lines_periods=[[LAST_READING_DAY, "today"]]),
+    period = {"start": LAST_READING_DAY, "end": "today", "label": "last day"}
+    cfg = load_config(write_config(medication_periods={"od": [period], "os": []}),
                       today=date.fromisoformat(LAST_READING_DAY))
-    return cfg["stats_lines_periods"][0][1]
+    return cfg["medication_periods"]["OD"][0][1]
 
 
 @pytest.mark.parametrize("eye, position", EYES)

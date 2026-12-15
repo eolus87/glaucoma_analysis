@@ -1,4 +1,5 @@
 # Standard libraries
+import math
 import os
 
 # Third party libraries
@@ -17,7 +18,8 @@ LAYING_DOWN_ANGLE = -30
 
 
 def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_date, end_date,
-                                                 highlight_laying_down=False, output_path='.'):
+                                                 highlight_laying_down=False, output_path='.',
+                                                 y_limits_od=None, y_limits_os=None):
     """
     Raw IOP readings of both eyes over time between two dates, one line per eye.
 
@@ -26,6 +28,8 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     - start_date / end_date: range to plot ('YYYY-MM-DD' or datetime); a date without a time means midnight
     - highlight_laying_down: mark readings taken below LAYING_DOWN_ANGLE in red
     - output_path: directory where the PNG is saved
+    - y_limits_od / y_limits_os: display range of each eye, {'min': float|None, 'max': float|None}.
+      Both eyes share one axis, so it spans both ranges; a bound that is None in either fits the data.
     """
     start_dt = pd.to_datetime(start_date)
     end_dt = pd.to_datetime(end_date)
@@ -56,6 +60,8 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     ax.set_title(f'IOP Over Time\n({start_dt.strftime("%Y-%m-%d")} to {end_dt.strftime("%Y-%m-%d")})')
     ax.set_ylabel('IOP (mmHg)')
     ax.set_xlabel('Date / Time')
+    ax.set_ylim(__y_range(pd.concat([df_eye_od['IOP'], df_eye_os['IOP']]),
+                          __union_limits(y_limits_od, y_limits_os)))
     ax.legend()
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
@@ -66,14 +72,15 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
 
 
 def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
-                                          annotations=None, save_prefix="", output_path='.'):
+                                          annotations=None, save_prefix="", output_path='.', y_limits=None):
     """
     Three stacked line panels sharing a common date x-axis:
       - Top   : daily median IOP (+ Q25–Q75 shaded band)
       - Middle: daily IQR (Q75 − Q25)
       - Bottom: daily maximum IOP
 
-    Parameters mirror plot_daily_box_plots_between_dates.
+    Parameters mirror plot_daily_box_plots_between_dates. y_limits is the display range of the
+    median and maximum panels (the IQR panel always fits its data).
     """
     import matplotlib.transforms as mtransforms
 
@@ -173,6 +180,8 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
                     color='#444444', fontsize=8, va='center')
     ax_max.set_ylabel('Max IOP\n(mmHg)', fontsize=10, labelpad=8)
     ax_max.set_xlabel('Date', fontsize=10)
+    ax_med.set_ylim(__y_range(pd.concat([daily['q25'], daily['median'], daily['q75']]), y_limits))
+    ax_max.set_ylim(__y_range(daily['maximum'], y_limits))
 
     # Shared style
     for ax in axes:
@@ -227,7 +236,8 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
     print(f"Saved daily stats line plot for {eye_str}")
 
 
-def plot_daily_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="", output_path='.'):
+def plot_daily_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="",
+                                       output_path='.', y_limits=None):
     """
     Create a box plot of IOP data grouped by day between two specific dates.
 
@@ -239,11 +249,15 @@ def plot_daily_box_plots_between_dates(df_eye, eye_str, start_date, end_date, an
     - annotations: List of annotation tuples (date_str, text) in YYMMDD format - optional
     - save_prefix: Prefix for the saved filename
     - output_path: Directory path where the plot will be saved
+    - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
+      not drawn, and a bound that is None fits the data
     """
-    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'daily')
+    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'daily',
+                          y_limits)
 
 
-def plot_weekly_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="", output_path='.'):
+def plot_weekly_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="",
+                                        output_path='.', y_limits=None):
     """
     Create a box plot of IOP data grouped by ISO week (labelled YY-Www) between two specific dates.
 
@@ -261,15 +275,18 @@ def plot_weekly_box_plots_between_dates(df_eye, eye_str, start_date, end_date, a
       each is drawn at the week that contains its date
     - save_prefix: Prefix for the saved filename
     - output_path: Directory path where the plot will be saved
+    - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
+      not drawn, and a bound that is None fits the data
     """
     times = pd.to_datetime(df_eye['Date / Time'])
     last_reading = times.max() if len(times) else None
     start_date, end_date = align_range_to_weeks(start_date, end_date, last_reading)
-    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'weekly')
+    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'weekly',
+                          y_limits)
 
 
 def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date, end_date,
-                                                     hours_group=2, output_path='.', comments=''):
+                                                     hours_group=2, output_path='.', comments='', y_limits=None):
     """
     Combined figure: horizontal IOP histogram (left) + time-of-day box plot (right),
     sharing a vertical IOP axis in the middle.
@@ -281,6 +298,8 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     - hours_group: width of each time-of-day bin in hours (default 2)
     - output_path: directory where the PNG is saved
     - comments: optional label appended to title and filename
+    - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
+      not drawn, and a bound that is None fits the data
     """
     df_eye = df_eye.copy()
     df_eye['Date / Time'] = pd.to_datetime(df_eye['Date / Time'])
@@ -308,13 +327,15 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     ax_box.patch.set_visible(False)   # figure background (white) shows through
 
     # ---- Left panel: horizontal histogram, bars grow leftward ----
-    bins = np.arange(7.5, 28.5 + 1, 1)
+    # One-mmHg bins centred on whole numbers, covering all the readings; the axis shows y_range.
+    y_range = __y_range(iop_vals, y_limits)
+    bins = np.arange(math.floor(iop_vals.min()) - 0.5, math.ceil(iop_vals.max()) + 1.5, 1)
     ax_hist.hist(iop_vals, bins=bins, alpha=0.70, color='steelblue',
                  edgecolor='white', density=False, orientation='horizontal')
     ax_hist.axhline(IOP_THRESHOLD, color='crimson', linestyle='--', linewidth=1.5, alpha=0.8)
     ax_hist.invert_xaxis()
-    ax_hist.set_ylim(8, 28)
-    ax_hist.set_yticks(np.arange(8, 29, 2))
+    ax_hist.set_ylim(y_range)
+    ax_hist.yaxis.set_major_locator(plt.MultipleLocator(2))
     ax_hist.yaxis.tick_right()
     ax_hist.set_ylabel('')
     ax_hist.set_xlabel('Count', fontsize=11)
@@ -338,10 +359,12 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     std_val    = iop_vals.std()
     p95_val    = iop_vals.quantile(0.95)
     iqr_val    = iop_vals.quantile(0.75) - iop_vals.quantile(0.25)
-    n          = len(iop_vals)
+    n_samples  = len(iop_vals)
+    n_days     = df_filtered.loc[df_filtered['IOP'].notna(), 'Date / Time'].dt.normalize().nunique()
     pct_gt18   = (iop_vals > 18).mean() * 100
     pct_gt21   = (iop_vals > 21).mean() * 100
-    stats_text = (f'n = {n}\n'
+    stats_text = (f'Samples = {n_samples}\n'
+                  f'Days    = {n_days}\n'
                   f'Mean   = {mean_val:.1f}\n'
                   f'Median = {median_val:.1f}\n'
                   f'Std    = {std_val:.1f}\n'
@@ -370,8 +393,8 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
                    alpha=0.8, label=f'{IOP_THRESHOLD} mmHg')
     ax_box.set_xlabel('')
     ax_box.set_ylabel('')
-    ax_box.set_ylim(8, 28)
-    ax_box.set_yticks(np.arange(8, 29, 2))
+    ax_box.set_ylim(y_range)
+    ax_box.yaxis.set_major_locator(plt.MultipleLocator(2))
     ax_box.tick_params(axis='x', rotation=45)
     ax_box.tick_params(labelleft=False)
     ax_box.legend(fontsize=9, loc='upper right')
@@ -401,6 +424,28 @@ def __between_dates(df, start_dt, end_dt):
     return df[(df['Date / Time'] >= start_dt) & (df['Date / Time'] <= end_dt)]
 
 
+def __y_range(values, limits):
+    """(bottom, top) of an IOP axis: each configured bound as given, otherwise fitted to the
+    values (and the IOP_THRESHOLD line) with one mmHg of margin. limits is {'min', 'max'} or None."""
+    limits = limits or {}
+    values = pd.Series(values).dropna()
+    bottom, top = limits.get('min'), limits.get('max')
+    if bottom is None:
+        bottom = math.floor(min(values.min(), IOP_THRESHOLD)) - 1
+    if top is None:
+        top = math.ceil(max(values.max(), IOP_THRESHOLD)) + 1
+    return bottom, top
+
+
+def __union_limits(limits_a, limits_b):
+    """The range that covers both: a bound left to fit the data (None) in either stays None."""
+    limits_a, limits_b = limits_a or {}, limits_b or {}
+    bottoms = [limits.get('min') for limits in (limits_a, limits_b)]
+    tops = [limits.get('max') for limits in (limits_a, limits_b)]
+    return {'min': None if None in bottoms else min(bottoms),
+            'max': None if None in tops else max(tops)}
+
+
 def __day_labels(timestamps):
     return timestamps.dt.strftime('%y%m%d')
 
@@ -416,11 +461,12 @@ __BOX_PLOT_PERIODS = {
     'daily': dict(label=__day_labels, title='Daily', xlabel='Date (YYMMDD)', file_prefix='daily_box_plot',
                   min_width=20, width_per_box=0.45, tick_size=8),
     'weekly': dict(label=__week_labels, title='Weekly', xlabel='ISO week (YY-Www)', file_prefix='weekly_box_plot',
-                   min_width=12, width_per_box=0.7, tick_size=9),
+                   min_width=12, width_per_box=0.4, tick_size=9),
 }
 
 
-def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, period):
+def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, period,
+                          y_limits):
     spec = __BOX_PLOT_PERIODS[period]
     start_date = pd.to_datetime(start_date)
     end_date = pd.to_datetime(end_date)
@@ -443,6 +489,7 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
     sns.boxplot(x='Period', y='IOP', data=df_filtered, color='steelblue', ax=ax)
 
     ax.axhline(y=IOP_THRESHOLD, color='red', linestyle='--', alpha=0.7, label=f'{IOP_THRESHOLD} mmHg')
+    ax.set_ylim(__y_range(df_filtered['IOP'], y_limits))  # before the annotations, which sit near the bottom
 
     if annotations:
         for date_str, text in annotations:
@@ -467,7 +514,6 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
     ax.set_xlabel(spec['xlabel'], fontsize=12)
     ax.set_ylabel('IOP (mmHg)', fontsize=12)
     ax.tick_params(axis='x', labelrotation=90, labelsize=spec['tick_size'])
-    ax.set_ylim([5, 28])
     ax.legend()
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
