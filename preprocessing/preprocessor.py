@@ -6,7 +6,7 @@ from datetime import date
 import pandas as pd
 
 # Custom libraries
-from definitions import EYES
+from definitions import EYES, IOP_SECONDARY_THRESHOLD, IOP_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
@@ -160,3 +160,26 @@ def period_edge_windows(start_date, end_date, months=2):
     if last_start < first_end:
         return [("whole period", start, end)]
     return [(f"first {months} months", start, first_end), (f"last {months} months", last_start, end)]
+
+
+DEFAULT_THRESHOLDS = (IOP_SECONDARY_THRESHOLD, IOP_THRESHOLD)
+
+
+def describe(readings, thresholds=DEFAULT_THRESHOLDS):
+    """Statistics of the IOP in `readings` (a frame with 'Date / Time' and 'IOP', and 'Quality' if present).
+
+    Returns a dict in the order the summary tables use. Values are full precision floats; an
+    empty selection gives zero counts and NaN statistics. This is what the figure legends print.
+    """
+    has_iop = readings["IOP"].notna()
+    iop = readings.loc[has_iop, "IOP"]
+    stats = {"samples": len(iop), "days": int(readings.loc[has_iop, "Date / Time"].dt.normalize().nunique())}
+    q1, q3 = iop.quantile(0.25), iop.quantile(0.75)
+    stats.update({
+        "mean": iop.mean(), "median": iop.median(), "std": iop.std(), "min": iop.min(),
+        "q1": q1, "q3": q3, "iqr": q3 - q1, "p95": iop.quantile(0.95), "max": iop.max(),
+    })
+    for threshold in thresholds:
+        stats[f"pct_above_{threshold}"] = (iop > threshold).mean() * 100 if len(iop) else float("nan")
+    stats["low_quality"] = int((readings["Quality"] > 0).sum()) if "Quality" in readings else 0
+    return stats

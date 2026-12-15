@@ -12,7 +12,7 @@ import seaborn as sns
 
 # Custom libraries
 from definitions import IOP_SECONDARY_THRESHOLD, IOP_THRESHOLD, PLOTTED_POSTURES
-from preprocessing.preprocessor import align_range_to_weeks
+from preprocessing.preprocessor import align_range_to_weeks, describe
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
 
     Parameters:
     - df_eye_od / df_eye_os: DataFrames with 'Date / Time' and 'IOP' columns (and 'Posture' if highlighting)
-    - start_date / end_date: range to plot ('YYYY-MM-DD' or datetime); a date without a time means midnight
+    - start_date / end_date: range to plot ('YYYY-MM-DD' or datetime); an end date without a time covers that whole day
     - highlight_postures: mark the readings taken reclined (green dot) or lying down (purple diamond);
       the readings taken sitting, the rest, are only part of the line
     - output_path: directory where the PNG is saved
@@ -111,7 +111,7 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
     end_date   = end_date.tz_localize(None)   if end_date.tzinfo   else end_date
 
     df_f = df_eye[
-        (df_eye['Date / Time'] >= start_date) & (df_eye['Date / Time'] <= end_date)
+        (df_eye['Date / Time'] >= start_date) & (df_eye['Date / Time'] <= __inclusive_end(end_date))
     ].copy()
     if df_f.empty:
         logger.info("No data between %s and %s for %s", start_date.date(), end_date.date(), eye_str)
@@ -322,7 +322,7 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     end_dt   = pd.to_datetime(end_date)
 
     df_filtered = df_eye[
-        (df_eye['Date / Time'] >= start_dt) & (df_eye['Date / Time'] <= end_dt)
+        (df_eye['Date / Time'] >= start_dt) & (df_eye['Date / Time'] <= __inclusive_end(end_dt))
     ].copy()
 
     if df_filtered.empty:
@@ -369,24 +369,16 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
         lbl.set_zorder(10)
         lbl.set_bbox(dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1))
 
-    mean_val   = iop_vals.mean()
-    median_val = iop_vals.median()
-    std_val    = iop_vals.std()
-    p95_val    = iop_vals.quantile(0.95)
-    iqr_val    = iop_vals.quantile(0.75) - iop_vals.quantile(0.25)
-    n_samples  = len(iop_vals)
-    n_days     = df_filtered.loc[df_filtered['IOP'].notna(), 'Date / Time'].dt.normalize().nunique()
-    pct_above_secondary = (iop_vals > IOP_SECONDARY_THRESHOLD).mean() * 100
-    pct_above_threshold = (iop_vals > IOP_THRESHOLD).mean() * 100
-    stats_text = (f'Samples = {n_samples}\n'
-                  f'Days    = {n_days}\n'
-                  f'Mean   = {mean_val:.1f}\n'
-                  f'Median = {median_val:.1f}\n'
-                  f'Std    = {std_val:.1f}\n'
-                  f'P95    = {p95_val:.1f}\n'
-                  f'IQR    = {iqr_val:.1f}\n'
-                  f'>{IOP_SECONDARY_THRESHOLD}    = {pct_above_secondary:.1f} %\n'
-                  f'>{IOP_THRESHOLD}    = {pct_above_threshold:.1f} %')
+    stats = describe(df_filtered, (IOP_SECONDARY_THRESHOLD, IOP_THRESHOLD))   # the same numbers the MCP summaries carry
+    stats_text = (f'Samples = {stats["samples"]}\n'
+                  f'Days    = {stats["days"]}\n'
+                  f'Mean   = {stats["mean"]:.1f}\n'
+                  f'Median = {stats["median"]:.1f}\n'
+                  f'Std    = {stats["std"]:.1f}\n'
+                  f'P95    = {stats["p95"]:.1f}\n'
+                  f'IQR    = {stats["iqr"]:.1f}\n'
+                  f'>{IOP_SECONDARY_THRESHOLD}    = {stats[f"pct_above_{IOP_SECONDARY_THRESHOLD}"]:.1f} %\n'
+                  f'>{IOP_THRESHOLD}    = {stats[f"pct_above_{IOP_THRESHOLD}"]:.1f} %')
     ax_hist.text(0.03, 0.97, stats_text, transform=ax_hist.transAxes,
                  fontsize=9, va='top', ha='left',
                  bbox=dict(boxstyle='round,pad=0.4', facecolor='white', alpha=0.85))
@@ -434,11 +426,21 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     return path
 
 
+def __inclusive_end(end_dt):
+    """The last instant an end bound covers: an end at exactly midnight, which is what a plain date
+    parses to, means the whole of that day; an end with a time of day is taken as given."""
+    end_dt = pd.Timestamp(end_dt)
+    if end_dt == end_dt.normalize():
+        return end_dt + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
+    return end_dt
+
+
 def __between_dates(df, start_dt, end_dt):
-    """Copy of df with 'Date / Time' as datetime, keeping start_dt <= time <= end_dt."""
+    """Copy of df with 'Date / Time' as datetime, keeping start_dt <= time <= end of the end day
+    (see __inclusive_end)."""
     df = df.copy()
     df['Date / Time'] = pd.to_datetime(df['Date / Time'])
-    return df[(df['Date / Time'] >= start_dt) & (df['Date / Time'] <= end_dt)]
+    return df[(df['Date / Time'] >= start_dt) & (df['Date / Time'] <= __inclusive_end(end_dt))]
 
 
 def __y_range(values, limits):

@@ -31,6 +31,7 @@ from tests.helpers import LAST_READING_DAY
 OS = "Left Eye (OS)"
 START, END = "2025-03-01", "2025-06-01"          # inside the synthetic data
 NO_DATA_START, NO_DATA_END = "2020-01-01", "2020-02-01"
+DAY_AFTER_END = pd.Timestamp(END) + pd.Timedelta(days=1)   # the end date covers its whole day
 ANNOTATION = ("250401", "Drug A +")               # 2025-04-01, inside START..END
 
 # (figure, how to draw it, file pattern it writes). Each takes (od, os, start, end, output_path).
@@ -83,7 +84,7 @@ def test_iop_vs_time_keeps_only_the_requested_window(cleaned, tmp_path, monkeypa
     for line in figures[0].axes[0].lines[:2]:  # the OD and OS curves are drawn first
         times = pd.to_datetime(pd.Series(line.get_xdata(orig=True)))
         assert len(times) > 0
-        assert times.min() >= pd.Timestamp(START) and times.max() <= pd.Timestamp(END)
+        assert times.min() >= pd.Timestamp(START) and times.max() < DAY_AFTER_END
 
 
 @pytest.mark.parametrize("draw_box_plot, expected_labels, whole_weeks", [
@@ -97,7 +98,7 @@ def test_one_box_per_period_with_readings(cleaned, tmp_path, monkeypatch, draw_b
     figures = __capture_figures(monkeypatch)
     draw_box_plot(os_, OS, START, END, output_path=str(tmp_path))
 
-    window_start, window_end = pd.Timestamp(START), pd.Timestamp(END)
+    window_start, window_end = pd.Timestamp(START), DAY_AFTER_END - pd.Timedelta(nanoseconds=1)
     if whole_weeks:  # Monday of the start week .. end of the Sunday of the end week (pandas weeks end on Sunday)
         window_start, window_end = window_start.to_period("W").start_time, window_end.to_period("W").end_time
     in_window = os_[(os_["Date / Time"] >= window_start) & (os_["Date / Time"] <= window_end)]
@@ -184,7 +185,7 @@ def test_missing_display_limits_fit_the_readings_and_the_threshold(
     figures = __capture_figures(monkeypatch)
     draw(od, os_, START, END, str(tmp_path), None)
 
-    in_window = lambda df: df[(df["Date / Time"] >= START) & (df["Date / Time"] <= END)]
+    in_window = lambda df: df[(df["Date / Time"] >= START) & (df["Date / Time"] < DAY_AFTER_END)]
     drawn = readings(in_window(od), in_window(os_)) if readings else None
     for index in axes_with_iop:
         bottom, top = figures[0].axes[index].get_ylim()
@@ -199,7 +200,7 @@ def test_iop_vs_time_marks_reclined_and_lying_down_readings_but_not_sitting_ones
     plot_iop_vs_time_both_eyes_raw_between_dates(od, os_, START, END, highlight_postures=True,
                                                  output_path=str(tmp_path))
 
-    in_window = lambda df: df[(df["Date / Time"] >= START) & (df["Date / Time"] <= END)]
+    in_window = lambda df: df[(df["Date / Time"] >= START) & (df["Date / Time"] < DAY_AFTER_END)]
     expected = {f"{posture} ({eye})": int((in_window(df)["Posture"] == posture).sum())
                 for eye, df in (("OD", od), ("OS", os_)) for posture in ("Reclined", "Lying down")}
     assert all(count > 0 for count in expected.values())    # the window really has every posture
@@ -235,7 +236,7 @@ def test_a_one_sided_display_limit_fits_the_other_side(cleaned, tmp_path, monkey
     plot_daily_box_plots_between_dates(os_, OS, START, END, output_path=str(tmp_path),
                                        y_limits={"min": 3.0, "max": None})
     bottom, top = figures[0].axes[0].get_ylim()
-    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] <= END)]["IOP"]
+    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < DAY_AFTER_END)]["IOP"]
     assert bottom == 3.0
     assert top >= window.max()
 
@@ -246,7 +247,7 @@ def test_display_limits_hide_readings_but_the_statistics_still_count_them(cleane
     figures = __capture_figures(monkeypatch)
     plot_distribution_plus_tod_boxplot_between_dates(os_, OS, START, END, output_path=str(tmp_path),
                                                      y_limits={"min": 15.0, "max": 16.0})
-    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] <= END)]
+    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < DAY_AFTER_END)]
     assert f"Samples = {len(window)}" in __stats_text(figures[0])
 
 
@@ -255,12 +256,45 @@ def test_distribution_legend_reports_samples_and_days(cleaned, tmp_path, monkeyp
     figures = __capture_figures(monkeypatch)
     plot_distribution_plus_tod_boxplot_between_dates(os_, OS, START, END, output_path=str(tmp_path))
 
-    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] <= END)]
+    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < DAY_AFTER_END)]
     days = window["Date / Time"].dt.strftime("%Y-%m-%d").nunique()   # independent of the code under test
     lines = __stats_text(figures[0]).splitlines()
     assert lines[0] == f"Samples = {len(window)}"
     assert lines[1] == f"Days    = {days}"
     assert not any(line.startswith("n ") for line in lines)
+
+
+def test_an_end_date_without_a_time_covers_the_whole_end_day_in_every_between_dates_figure(cleaned, tmp_path, monkeypatch):
+    od, os_ = cleaned
+    assert len(os_[os_["Date / Time"].dt.strftime("%Y-%m-%d") == END]) > 1   # the end day has readings to lose
+    figures = __capture_figures(monkeypatch)
+    plot_iop_vs_time_both_eyes_raw_between_dates(od, os_, START, END, output_path=str(tmp_path))
+    plot_daily_stats_lines_between_dates(os_, OS, START, END, output_path=str(tmp_path))
+    plot_daily_box_plots_between_dates(os_, OS, START, END, output_path=str(tmp_path))
+    plot_distribution_plus_tod_boxplot_between_dates(os_, OS, START, END, output_path=str(tmp_path))
+    timeline, stats_lines, boxes, distribution = figures
+
+    last_timeline = max(pd.to_datetime(pd.Series(line.get_xdata(orig=True))).max() for line in timeline.axes[0].lines[:2])
+    assert last_timeline.strftime("%Y-%m-%d") == END and last_timeline > pd.Timestamp(END)   # a reading after midnight
+    last_stats_day = pd.to_datetime(pd.Series(stats_lines.axes[1].lines[0].get_xdata(orig=True))).max()
+    assert last_stats_day.strftime("%Y-%m-%d") == END
+    assert boxes.axes[0].get_xticklabels()[-1].get_text() == pd.Timestamp(END).strftime("%y%m%d")
+    end_day = os_[os_["Date / Time"].dt.strftime("%Y-%m-%d") == END]
+    through_end = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < DAY_AFTER_END)]
+    before_end = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < END)]
+    assert len(through_end) - len(before_end) == len(end_day)
+    assert f"Samples = {len(through_end)}" in __stats_text(distribution)
+
+
+def test_an_end_with_a_time_of_day_is_taken_as_given(cleaned, tmp_path, monkeypatch):
+    _, os_ = cleaned
+    figures = __capture_figures(monkeypatch)
+    noon = pd.Timestamp(END) + pd.Timedelta(hours=12)
+    plot_distribution_plus_tod_boxplot_between_dates(os_, OS, START, noon, output_path=str(tmp_path))
+    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] <= noon)]
+    whole_day = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < DAY_AFTER_END)]
+    assert len(window) < len(whole_day)
+    assert f"Samples = {len(window)}" in __stats_text(figures[0])
 
 
 def test_y_range_fits_the_values_and_the_threshold_with_a_margin():

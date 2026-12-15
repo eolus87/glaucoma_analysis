@@ -118,7 +118,7 @@ def test_the_distribution_statistics_follow_the_definitions_not_hard_coded_level
 
     plot_distribution_plus_tod_boxplot_between_dates(os_, OS, START, END, output_path=str(tmp_path))
 
-    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] <= END)]["IOP"]
+    window = os_[(os_["Date / Time"] >= START) & (os_["Date / Time"] < pd.Timestamp(END) + pd.Timedelta(days=1))]["IOP"]
     lines = next(t.get_text() for t in captured[0].axes[0].texts if t.get_text().startswith("Samples")).splitlines()
     assert f">12    = {(window > 12).mean() * 100:.1f} %" in lines
     assert f">15    = {(window > 15).mean() * 100:.1f} %" in lines

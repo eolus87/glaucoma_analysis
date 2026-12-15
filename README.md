@@ -94,6 +94,7 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 | `preprocessing/` | Parses the export, splits the two eyes, applies plausibility limits and excluded days once, so every output uses the same cleaned data. |
 | `definitions/` | What several modules must agree on, in one place: the 21 mmHg threshold (and the secondary 18 shown in the distribution figure), the two eyes, and the device's three postures with their colour and marker on the figures, and its three reading qualities (code and label). It imports nothing from the rest of the project. |
 | `store/` | The local history of the readings, for the server. A portal export is anonymised as it is ingested (identity, serial and comment columns never reach the store) and merged into one time-ordered file without duplicates, with a small metadata file beside it (device type, posture dictionary with the angle range seen so far, quality dictionary, counts, first and last reading). Both files are replaced atomically. `store/refresh.py` decides when the portal must be contacted again: only when the store holds nothing as recent as the requested end date, never within 24 hours of a successful download or 1 hour of a failed one, one download at a time, and with the local data served (and a warning) if the portal fails. |
+| `analysis/summaries.py` | Built on the shared `describe` statistics (in `preprocessing/`: samples, days, mean, median, std, min, quartiles, IQR, P95, max, share above 18 and 21 mmHg, low-quality count), which the figure legends use too, so figures and server summaries can never disagree. Builds the per-day (up to 90 days) or per-week summary tables and the readings files (CSV, JSON, HTML). |
 | `artifacts/` | Files the server hands to the user by link, outside the model's context: a folder per random 128-bit id, a manifest that lists what may be served, and deletion after a retention period (15 days by default). |
 | `mcp_server/` | The server's web layer. `access.py` checks every request (Host header always, optional client-address filter); `files.py` serves artifact files under a strict content policy. |
 | `analysis/` | The workflow shared by every entry point: which figures are drawn for the full history, the medication periods and the most recent months, plus the report. It takes loaded, cleaned readings and returns the files it wrote, with optional progress callbacks. `main_local.py` is a thin caller of it. |
@@ -287,6 +288,7 @@ How the tests are built:
 ```
 main_local.py                  Local entry point: config, optional download, load, clean, then analysis.run_all.
 definitions/definitions.py       Shared definitions: IOP thresholds, eyes, postures (with their figure style), qualities.
+analysis/summaries.py          Per-day/per-week tables and readings files (statistics: preprocessing.describe).
 artifacts/artifacts.py         Artifact folders: random ids, listed files only, expiry and cleanup, links.
 mcp_server/access.py           Host check and optional client-IP filter for every request.
 mcp_server/files.py            The GET /artifacts/{id}/{file} route.
