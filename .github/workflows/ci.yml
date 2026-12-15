@@ -44,8 +44,7 @@ jobs:
           for f in derived/measurements_od_filtered.csv derived/measurements_os_filtered.csv report/iop_report.html; do
             test -s "$f" || { echo "missing or empty: $f"; exit 1; }
           done
-          for pattern in 'time_plot_both_eyes_*' 'weekly_heatmap_OD_*' 'weekly_heatmap_OS_*' \
-                         'daily_stats_lines_*' 'iop_distribution_*' 'combined_dist_box_*'; do
+          for pattern in 'iop_vs_time_both_eyes_raw_*' 'daily_stats_lines_*' 'combined_dist_box_*'; do
             ls graphs/$pattern.png > /dev/null 2>&1 || { echo "no figure matches graphs/$pattern.png"; exit 1; }
           done
           echo "all expected outputs present"

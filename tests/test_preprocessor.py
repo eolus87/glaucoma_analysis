@@ -7,6 +7,7 @@ from pandas.testing import assert_frame_equal
 # Custom libraries
 from config import load_config
 from preprocessing.preprocessor import (
+    align_range_to_weeks,
     clean_measurements,
     drop_days_without_readings,
     exclude_dates,
@@ -157,3 +158,36 @@ def test_grid_rows_on_days_without_readings_are_dropped():
     grid = pd.DataFrame({"Date / Time": pd.date_range("2025-01-01", "2025-01-03 23:40", freq="20min"), "IOP": 11.0})
     kept = drop_days_without_readings(grid, readings)
     assert set(kept["Date / Time"].dt.strftime("%Y-%m-%d")) == {"2025-01-01", "2025-01-03"}
+
+
+# ----------------------------------------------------------------------
+# align_range_to_weeks: whole ISO weeks, never past the data
+# ----------------------------------------------------------------------
+END_OF_DAY = pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+DATA_ENDS = "2026-12-09 17:52:06"  # a Wednesday
+
+
+@pytest.mark.parametrize("start, end, last_reading, expected_start, expected_last_day", [
+    pytest.param("2025-03-05", "2025-05-28", "2026-06-30", "2025-03-03", "2025-06-01", id="wednesday_to_wednesday"),
+    pytest.param("2025-03-03", "2025-06-01", "2026-06-30", "2025-03-03", "2025-06-01", id="already_monday_to_sunday"),
+    pytest.param("2025-03-09", "2025-03-09", "2026-06-30", "2025-03-03", "2025-03-09", id="sunday_belongs_to_its_own_week"),
+    pytest.param("2025-03-03", "2025-03-10", "2026-06-30", "2025-03-03", "2025-03-16", id="monday_end_runs_to_that_sunday"),
+    pytest.param("2026-01-01", "2026-01-07", "2026-06-30", "2025-12-29", "2026-01-11", id="across_the_new_year"),
+    pytest.param("2026-11-02", "2026-12-09", DATA_ENDS, "2026-11-02", "2026-12-09", id="last_week_stops_at_the_data"),
+    pytest.param("2026-11-02", "2027-03-01", DATA_ENDS, "2026-11-02", "2026-12-09", id="end_after_the_data_is_capped"),
+])
+def test_range_is_widened_to_whole_weeks(start, end, last_reading, expected_start, expected_last_day):
+    aligned_start, aligned_end = align_range_to_weeks(start, end, pd.Timestamp(last_reading))
+    assert aligned_start == pd.Timestamp(expected_start)
+    assert aligned_end == pd.Timestamp(expected_last_day) + END_OF_DAY
+
+
+@pytest.mark.parametrize("last_reading", [None, pd.NaT])
+def test_without_data_the_end_is_not_capped(last_reading):
+    _, aligned_end = align_range_to_weeks("2026-11-02", "2027-03-01", last_reading)
+    assert aligned_end == pd.Timestamp("2027-03-07") + END_OF_DAY
+
+
+def test_data_ending_before_the_start_week_gives_an_empty_range():
+    aligned_start, aligned_end = align_range_to_weeks("2026-12-14", "2026-12-20", pd.Timestamp(DATA_ENDS))
+    assert aligned_end < aligned_start

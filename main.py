@@ -3,8 +3,8 @@ Intra-ocular pressure (IOP) / glaucoma analysis driver.
 
 Reads raw home-tonometry measurements (CSV exported from the IOP measurement
 app), filters implausible readings per eye, then produces a set of figures and
-statistics: time series, combined distribution/box plots per medication
-period, weekly heatmaps, daily stats lines, and an interactive
+statistics: IOP over time for both eyes, daily stats lines, combined
+distribution/box plots per medication period, and an interactive
 HTML report (weekly explorer + medication-period comparison).
 
 Usage
@@ -27,21 +27,20 @@ to graphs/, derived/ and report/ inside it.
 import argparse
 import os
 
+# Third party libraries
+import pandas as pd
+
 # Custom libraries
 from config import find_input_csv, load_config
 from preprocessing.preprocessor import (
     load_measurements_from_csv,
     include_week_and_year,
-    calculate_weekly_stats,
-    filter_last_n_months,
     clean_measurements,
 )
 from plotting.plotter import (
     IOP_THRESHOLD,
-    plot_weekly_heatmap_separate_eyes,
-    time_plot_both_eyes,
-    plot_iop_distribution_between_dates,
-    plot_combined_distribution_boxplot,
+    plot_iop_vs_time_both_eyes_raw_between_dates,
+    plot_distribution_plus_tod_boxplot_between_dates,
     plot_daily_stats_lines_between_dates,
 )
 from reporting.html_report import build_report
@@ -104,49 +103,37 @@ df_os_filtered.to_csv(os.path.join(DERIVED_FOLDER, "measurements_os_filtered.csv
 df_od_raw = include_week_and_year(df_od_filtered.copy())
 df_os_raw = include_week_and_year(df_os_filtered.copy())
 
-# Per-week stats used by the weekly heatmaps, and a "last 2 months" slice.
-weekly_stats_od = calculate_weekly_stats(df_od_raw)
-weekly_stats_os = calculate_weekly_stats(df_os_raw)
-df_od_recent = filter_last_n_months(df_od_raw, n_months=cfg["time_plot_window_months"])
-df_os_recent = filter_last_n_months(df_os_raw, n_months=cfg["time_plot_window_months"])
+# "IOP over time" window: the last N months of data, for both eyes.
+last_reading = max(df_od_raw["Date / Time"].max(), df_os_raw["Date / Time"].max())
+time_plot_start = last_reading - pd.DateOffset(months=cfg["time_plot_window_months"])
 
 
 # ----------------------------------------------------------------------
 # STATIC FIGURES (PNG)
 # ----------------------------------------------------------------------
 # %%
-time_plot_both_eyes(
-    df_od_recent, df_os_recent,
-    name=f"time_plot_both_eyes_last_{cfg['time_plot_window_months']}_months", highlight_laying_down=True,
-    output_path=GRAPHS_FOLDER,
+plot_iop_vs_time_both_eyes_raw_between_dates(
+    df_od_raw, df_os_raw, time_plot_start, last_reading,
+    highlight_laying_down=True, output_path=GRAPHS_FOLDER,
 )
 
-# Per-eye inputs shared by the figures below: (label, readings, weekly stats, y label, annotations).
+# Per-eye inputs shared by the figures below: (label, readings, annotations).
 EYES = [
-    ("Right Eye (OD)", df_od_raw, weekly_stats_od, "IOP (mmHg) right eye", annotations_right),
-    ("Left Eye (OS)", df_os_raw, weekly_stats_os, "IOP (mmHg) left eye", annotations_left),
+    ("Right Eye (OD)", df_od_raw, annotations_right),
+    ("Left Eye (OS)", df_os_raw, annotations_left),
 ]
-
-# Weekly heatmaps: one figure per eye and per year present in the data.
-for eye_label, df_eye, weekly_stats, ylabel, annotations in EYES:
-    for year in sorted(int(y) for y in df_eye["Year"].unique()):
-        plot_weekly_heatmap_separate_eyes(
-            df_eye, eye_label, weekly_stats, ylabel, 0, annotations,
-            output_path=GRAPHS_FOLDER, year=year,
-        )
 
 # Daily stats lines: one figure per eye and per configured [start, end] period.
 for start, end in STATS_LINES_PERIODS:
-    for eye_label, df_eye, _, _, annotations in EYES:
+    for eye_label, df_eye, annotations in EYES:
         plot_daily_stats_lines_between_dates(
             df_eye, eye_label, start, end,
             annotations, save_prefix="", output_path=GRAPHS_FOLDER,
         )
 
-# Distribution, and combined distribution + time-of-day box plot, per left-eye medication period.
+# Combined distribution + time-of-day box plot, per left-eye medication period.
 for start, end, comment in MEDICATION_PERIODS["OS"]:
-    plot_iop_distribution_between_dates(df_os_raw, "Left Eye (OS)", start, end, output_path=GRAPHS_FOLDER, comments=comment)
-    plot_combined_distribution_boxplot(df_os_raw, "Left Eye (OS)", start, end, hours_group=2, output_path=GRAPHS_FOLDER, comments=comment)
+    plot_distribution_plus_tod_boxplot_between_dates(df_os_raw, "Left Eye (OS)", start, end, hours_group=2, output_path=GRAPHS_FOLDER, comments=comment)
 
 
 # ----------------------------------------------------------------------

@@ -22,21 +22,17 @@ with or endorsed by iCare.
 One command takes the portal export (or a fresh download) and writes, into one
 folder per analysis:
 
-- PNG figures: IOP over time, weekly heatmaps for every year, daily
-  median/IQR/max lines, and per-period distributions and time-of-day box plots.
+- PNG figures: IOP over time for both eyes, daily median/IQR/max lines, and
+  per-period distribution and time-of-day box plots.
 - A single self-contained HTML report (works offline): a weekly explorer
   and a comparison of user-defined medication periods for each eye.
 
 All figures below come from the bundled **synthetic** dataset (invented
 readings, fictional "Drug A" / "Drug B" treatments), not from real patient data.
 
-**Weekly heatmap**: the distribution of readings in each week, with treatment
-events marked. Here the pressure drops when Drug A starts, rises during a washout
-and drops again on the combination.
-
-![Weekly IOP heatmap for the left eye, with treatment events](docs/images/weekly_heatmap_left_eye_2025.png)
-
-**Daily summary**: daily median with its IQR band, daily IQR and daily maximum.
+**Daily summary**: daily median with its IQR band, daily IQR and daily maximum,
+with treatment events marked. Here the pressure drops when Drug A starts, rises
+during a washout and drops again on the combination.
 
 ![Daily median, IQR and maximum IOP](docs/images/daily_stats_lines_left_eye.png)
 
@@ -225,13 +221,12 @@ Quote all dates in the YAML so they are not parsed as numbers.
 - **`derived/`**: `measurements_od_filtered.csv`, `measurements_os_filtered.csv`
   (the cleaned, eye-split data).
 - **`graphs/`**:
-  - `time_plot_both_eyes_last_N_months.png`: IOP over time for both eyes.
-  - `weekly_heatmap_<eye>_<year>.png`: per-week distribution of IOP, one figure
-    per eye and year present in the data, annotated with mean, median and standard deviation.
+  - `iop_vs_time_both_eyes_raw_<start>_to_<end>.png`: raw IOP over time for both
+    eyes, over the last `time_plot_window_months` months.
   - `daily_stats_lines_<eye>_<start>_to_<end>.png`: daily median with its IQR
     band, daily IQR, and daily maximum.
-  - `iop_distribution_*` and `combined_dist_box_*`: histogram and time-of-day
-    box plot per left-eye medication period, with the 21 mmHg threshold marked.
+  - `combined_dist_box_*`: histogram and time-of-day box plot per left-eye
+    medication period, with the 21 mmHg threshold marked.
 - **`report/iop_report.html`**: weekly explorer and medication-period comparison
   (statistics, time-of-day profile, box plots, linear trend) for both eyes.
 

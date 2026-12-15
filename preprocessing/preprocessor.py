@@ -103,46 +103,23 @@ def include_week_and_year(df_sampled):
     return df_sampled
 
 
-def calculate_weekly_stats(df_eye):
+def align_range_to_weeks(start_date, end_date, last_reading=None):
     """
-    Calculate weekly statistics for a single eye dataframe.
-    
-    Parameters:
-    - df_eye: DataFrame with 'Date / Time', 'Week', 'Year', and 'IOP' column
-    
-    Returns:
-    - Dictionary with week-year as keys and statistics as values
-    """
-    weekly_stats = {}
-    for year in df_eye['Year'].unique():
-        for week in df_eye['Week'].unique():
-            week_year = f"{str(year)[2:]}-W{str(week).zfill(2)}"
-            eye_stats = df_eye[(df_eye['Week'] == week) & (df_eye['Year'] == year)]['IOP'].agg(['mean', 'std', 'median']).round(1)
-            if not eye_stats.isna().any():
-                weekly_stats[week_year] = eye_stats
-    return weekly_stats
+    Widen a date range to whole ISO weeks, without going past the data.
 
+    The start moves back to the Monday (00:00) of its week. The end moves forward to the
+    end of the Sunday of its week, or to the end of the day of last_reading if that comes
+    first, so the last week is only as long as the data. With last_reading=None the end is
+    not capped.
 
-def filter_last_n_months(df_eye, n_months=2):
+    Returns (start, end) as Timestamps. end is before start when the data ends before the
+    week that contains start_date, so a caller can treat that as "no data".
     """
-    Filter dataframe to include only the last n months of data.
-    
-    Parameters:
-    - df_eye: DataFrame with 'Date / Time' column
-    - n_months: Number of months to include (default: 2)
-    
-    Returns:
-    - Filtered DataFrame with only the last n months
-    """
-    # Ensure Date / Time is datetime
-    df_eye = df_eye.copy()
-    df_eye['Date / Time'] = pd.to_datetime(df_eye['Date / Time'])
-    
-    # Get the last date and calculate cutoff date
-    last_date = df_eye['Date / Time'].max()
-    cutoff_date = last_date - pd.DateOffset(months=n_months)
-    
-    # Filter to last n months
-    df_filtered = df_eye[df_eye['Date / Time'] >= cutoff_date].copy()
-    
-    return df_filtered
+    start = pd.to_datetime(start_date).normalize()
+    start = start - pd.Timedelta(days=start.weekday())
+    end = pd.to_datetime(end_date).normalize()
+    end = end + pd.Timedelta(days=7 - end.weekday()) - pd.Timedelta(microseconds=1)
+    if last_reading is not None and not pd.isna(last_reading):
+        last_day_end = pd.to_datetime(last_reading).normalize() + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+        end = min(end, last_day_end)
+    return start, end
