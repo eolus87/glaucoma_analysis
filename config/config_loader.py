@@ -19,7 +19,9 @@ from datetime import date, datetime, timedelta
 # Third party libraries
 import yaml
 
-EYES = ("od", "os")
+# Custom libraries
+from definitions import EYE_KEYS
+
 DOWNLOAD_FILENAME = "measurements.csv"  # name used when the portal download is enabled
 
 # Accepted date formats: (shape the text must have, strptime format that must parse it).
@@ -56,17 +58,17 @@ def load_config(path, today=None, require_local=False):
     periods_raw = raw.get("medication_periods") or {}
     events_raw = raw.get("events") or {}
 
-    periods = {eye.upper(): __periods(periods_raw.get(eye), eye, end_of_today) for eye in EYES}
-    events = {eye: __events(events_raw.get(eye), eye) for eye in EYES}
+    periods = {eye.upper(): __periods(periods_raw.get(eye), eye, end_of_today) for eye in EYE_KEYS}
+    events = {eye: __events(events_raw.get(eye), eye) for eye in EYE_KEYS}
 
     return {
         "local": __local(raw.get("local"), require_local),
         "analysis": __analysis(raw.get("analysis")),
-        "iop_limits": {eye: __iop_limits(filtering, eye) for eye in EYES},
+        "iop_limits": {eye: __iop_limits(filtering, eye) for eye in EYE_KEYS},
         "display_limits": __display_limits(raw.get("display_limits")),
         "dates_to_exclude": [__check_date(d, DAY_CODE, "dates_to_exclude") for d in raw.get("dates_to_exclude") or []],
         "medication_periods": periods,
-        "annotations": {eye: __annotations(events[eye], periods[eye.upper()]) for eye in EYES},
+        "annotations": {eye: __annotations(events[eye], periods[eye.upper()]) for eye in EYE_KEYS},
     }
 
 
@@ -188,10 +190,10 @@ def __display_limits(raw):
     """
     if raw is None:
         raw = {}
-    if not isinstance(raw, dict) or raw.keys() - set(EYES):
-        raise ValueError(f"display_limits: expected a mapping with the keys {list(EYES)}, got {raw!r}")
+    if not isinstance(raw, dict) or raw.keys() - set(EYE_KEYS):
+        raise ValueError(f"display_limits: expected a mapping with the keys {list(EYE_KEYS)}, got {raw!r}")
     out = {}
-    for eye in EYES:
+    for eye in EYE_KEYS:
         eye_raw = raw.get(eye) or {}
         if not isinstance(eye_raw, dict) or eye_raw.keys() - {"min", "max"}:
             raise ValueError(f"display_limits.{eye}: expected a mapping with min and/or max, got {eye_raw!r}")

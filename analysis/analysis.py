@@ -20,9 +20,9 @@ import threading
 import pandas as pd
 
 # Custom libraries
+from definitions import EYES, IOP_THRESHOLD
 from preprocessing.preprocessor import include_week_and_year, iso_year_range, period_edge_windows
 from plotting.plotter import (
-    IOP_THRESHOLD,
     plot_daily_box_plots_between_dates,
     plot_daily_stats_lines_between_dates,
     plot_distribution_plus_tod_boxplot_between_dates,
@@ -30,8 +30,6 @@ from plotting.plotter import (
     plot_weekly_box_plots_between_dates,
 )
 from reporting.html_report import build_report
-
-EYE_LABELS = {"od": "Right Eye (OD)", "os": "Left Eye (OS)"}
 
 # matplotlib keeps its state in module globals and is not thread-safe, so a server answering
 # two requests at once must not draw two figures at once. Every figure is drawn under this lock.
@@ -54,14 +52,14 @@ def prepare_eyes(df_od, df_os, cfg):
     frames = {"od": df_od, "os": df_os}
     return [
         {
-            "key": key,
-            "label": EYE_LABELS[key],
-            "df": include_week_and_year(frames[key].copy()),
-            "annotations": cfg["annotations"][key],
-            "periods": cfg["medication_periods"][key.upper()],
-            "limits": cfg["display_limits"][key],
+            "key": eye.key,
+            "label": eye.label,
+            "df": include_week_and_year(frames[eye.key].copy()),
+            "annotations": cfg["annotations"][eye.key],
+            "periods": cfg["medication_periods"][eye.short],
+            "limits": cfg["display_limits"][eye.key],
         }
-        for key in ("od", "os")
+        for eye in EYES
     ]
 
 
@@ -183,7 +181,7 @@ def __jobs_recent(eyes, recent_months, output_path):
     jobs = [(
         "IOP over time, both eyes",
         lambda: plot_iop_vs_time_both_eyes_raw_between_dates(
-            od["df"], os_["df"], recent_start, last_reading, highlight_laying_down=True,
+            od["df"], os_["df"], recent_start, last_reading, highlight_postures=True,
             output_path=output_path, y_limits_od=od["limits"], y_limits_os=os_["limits"]),
     )]
     for eye in eyes:

@@ -11,25 +11,25 @@ import matplotlib.dates as mdates
 import seaborn as sns
 
 # Custom libraries
+from definitions import IOP_SECONDARY_THRESHOLD, IOP_THRESHOLD, PLOTTED_POSTURES
 from preprocessing.preprocessor import align_range_to_weeks
 
 logger = logging.getLogger(__name__)
 
 IMAGE_DPI = 300
-IOP_THRESHOLD = 21
-LAYING_DOWN_ANGLE = -30
 
 
 def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_date, end_date,
-                                                 highlight_laying_down=False, output_path='.',
+                                                 highlight_postures=False, output_path='.',
                                                  y_limits_od=None, y_limits_os=None):
     """
     Raw IOP readings of both eyes over time between two dates, one line per eye.
 
     Parameters:
-    - df_eye_od / df_eye_os: DataFrames with 'Date / Time' and 'IOP' columns (and 'Angle' if highlighting)
+    - df_eye_od / df_eye_os: DataFrames with 'Date / Time' and 'IOP' columns (and 'Posture' if highlighting)
     - start_date / end_date: range to plot ('YYYY-MM-DD' or datetime); a date without a time means midnight
-    - highlight_laying_down: mark readings taken below LAYING_DOWN_ANGLE in red
+    - highlight_postures: mark the readings taken reclined (green dot) or lying down (purple diamond);
+      the readings taken sitting, the rest, are only part of the line
     - output_path: directory where the PNG is saved
     - y_limits_od / y_limits_os: display range of each eye, {'min': float|None, 'max': float|None}.
       Both eyes share one axis, so it spans both ranges; a bound that is None in either fits the data.
@@ -49,13 +49,14 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     ax.plot(df_eye_od['Date / Time'], df_eye_od['IOP'], label='Right eye (OD)', alpha=0.7)
     ax.plot(df_eye_os['Date / Time'], df_eye_os['IOP'], label='Left eye (OS)', alpha=0.7)
 
-    if highlight_laying_down:
+    if highlight_postures:
         for df_eye, eye_label in ((df_eye_od, 'OD'), (df_eye_os, 'OS')):
-            laying_down = df_eye['Angle'] < LAYING_DOWN_ANGLE
-            if laying_down.any():
-                ax.scatter(df_eye['Date / Time'][laying_down], df_eye['IOP'][laying_down],
-                           color='red', marker='o', s=10,
-                           label=f'Angle < {LAYING_DOWN_ANGLE}° ({eye_label})')
+            for posture in PLOTTED_POSTURES:
+                taken = df_eye['Posture'] == posture.name
+                if taken.any():
+                    ax.scatter(df_eye['Date / Time'][taken], df_eye['IOP'][taken], zorder=3,
+                               color=posture.color, marker=posture.marker, s=posture.marker_size,
+                               label=f'{posture.name} ({eye_label})')
 
     # A vertical dashed line for each day with readings in either eye
     days = pd.concat([df_eye_od['Date / Time'], df_eye_os['Date / Time']]).dt.date.unique()
@@ -375,8 +376,8 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     iqr_val    = iop_vals.quantile(0.75) - iop_vals.quantile(0.25)
     n_samples  = len(iop_vals)
     n_days     = df_filtered.loc[df_filtered['IOP'].notna(), 'Date / Time'].dt.normalize().nunique()
-    pct_gt18   = (iop_vals > 18).mean() * 100
-    pct_gt21   = (iop_vals > 21).mean() * 100
+    pct_above_secondary = (iop_vals > IOP_SECONDARY_THRESHOLD).mean() * 100
+    pct_above_threshold = (iop_vals > IOP_THRESHOLD).mean() * 100
     stats_text = (f'Samples = {n_samples}\n'
                   f'Days    = {n_days}\n'
                   f'Mean   = {mean_val:.1f}\n'
@@ -384,8 +385,8 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
                   f'Std    = {std_val:.1f}\n'
                   f'P95    = {p95_val:.1f}\n'
                   f'IQR    = {iqr_val:.1f}\n'
-                  f'>18    = {pct_gt18:.1f} %\n'
-                  f'>21    = {pct_gt21:.1f} %')
+                  f'>{IOP_SECONDARY_THRESHOLD}    = {pct_above_secondary:.1f} %\n'
+                  f'>{IOP_THRESHOLD}    = {pct_above_threshold:.1f} %')
     ax_hist.text(0.03, 0.97, stats_text, transform=ax_hist.transAxes,
                  fontsize=9, va='top', ha='left',
                  bbox=dict(boxstyle='round,pad=0.4', facecolor='white', alpha=0.85))

@@ -9,10 +9,12 @@ import matplotlib
 import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
+from matplotlib.colors import to_rgba
 
 matplotlib.use("Agg")  # headless, so the tests also run without a display
 
 # Custom libraries
+from definitions import PLOTTED_POSTURES
 from plotting.plotter import (
     __day_labels,
     __union_limits,
@@ -35,7 +37,7 @@ ANNOTATION = ("250401", "Drug A +")               # 2025-04-01, inside START..EN
 FIGURES = [
     pytest.param(
         lambda od, os_, start, end, out: plot_iop_vs_time_both_eyes_raw_between_dates(
-            od, os_, start, end, highlight_laying_down=True, output_path=out),
+            od, os_, start, end, highlight_postures=True, output_path=out),
         "iop_vs_time_both_eyes_raw_*.png", id="iop_vs_time_both_eyes_raw"),
     pytest.param(
         lambda od, os_, start, end, out: plot_daily_stats_lines_between_dates(
@@ -189,6 +191,33 @@ def test_missing_display_limits_fit_the_readings_and_the_threshold(
         assert bottom < 21 < top                       # the threshold line is always visible
         if drawn is not None:
             assert bottom <= drawn.min() and top >= drawn.max()
+
+
+def test_iop_vs_time_marks_reclined_and_lying_down_readings_but_not_sitting_ones(cleaned, tmp_path, monkeypatch):
+    od, os_ = cleaned
+    figures = __capture_figures(monkeypatch)
+    plot_iop_vs_time_both_eyes_raw_between_dates(od, os_, START, END, highlight_postures=True,
+                                                 output_path=str(tmp_path))
+
+    in_window = lambda df: df[(df["Date / Time"] >= START) & (df["Date / Time"] <= END)]
+    expected = {f"{posture} ({eye})": int((in_window(df)["Posture"] == posture).sum())
+                for eye, df in (("OD", od), ("OS", os_)) for posture in ("Reclined", "Lying down")}
+    assert all(count > 0 for count in expected.values())    # the window really has every posture
+    ax = figures[0].axes[0]
+    drawn = {c.get_label(): len(c.get_offsets()) for c in ax.collections}
+    assert drawn == expected                                  # no dots for Sitting, one set per posture and eye
+    assert not [label for label in drawn if "Sitting" in label]
+    for collection in ax.collections:                         # styled as the definitions say
+        posture = next(p for p in PLOTTED_POSTURES if collection.get_label().startswith(p.name))
+        assert tuple(collection.get_facecolor()[0]) == to_rgba(posture.color)
+        assert collection.get_sizes()[0] == posture.marker_size
+
+
+def test_iop_vs_time_draws_no_dots_unless_asked(cleaned, tmp_path, monkeypatch):
+    od, os_ = cleaned
+    figures = __capture_figures(monkeypatch)
+    plot_iop_vs_time_both_eyes_raw_between_dates(od, os_, START, END, output_path=str(tmp_path))
+    assert len(figures[0].axes[0].collections) == 0
 
 
 def test_iop_vs_time_shares_one_axis_spanning_both_eyes_ranges(cleaned, tmp_path, monkeypatch):

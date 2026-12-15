@@ -92,6 +92,7 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 | `download_measurements.py` | Logs in to the portal with Playwright and saves the CSV. On failure it saves a screenshot next to the data to make selector breakage easy to diagnose. |
 | `config/` | `config_loader.py` loads and validates the YAML. Bad dates, malformed periods and inconsistent limits are rejected at startup with a message that names the key. |
 | `preprocessing/` | Parses the export, splits the two eyes, applies plausibility limits and excluded days once, so every output uses the same cleaned data. |
+| `definitions/` | What several modules must agree on, in one place: the 21 mmHg threshold (and the secondary 18 shown in the distribution figure), the two eyes, and the device's three postures with their colour and marker on the figures. It imports nothing from the rest of the project. |
 | `analysis/` | The workflow shared by every entry point: which figures are drawn for the full history, the medication periods and the most recent months, plus the report. It takes loaded, cleaned readings and returns the files it wrote, with optional progress callbacks. `main_local.py` is a thin caller of it. |
 | `plotting/` | All static figures. Each returns the path of the PNG it saved, or `None` when the window has no readings. |
 | `reporting/` | The interactive HTML report: Python prepares compact JSON, plotly.js draws it in the browser (embedded, no internet needed). |
@@ -282,6 +283,7 @@ How the tests are built:
 
 ```
 main_local.py                  Local entry point: config, optional download, load, clean, then analysis.run_all.
+definitions/definitions.py       Shared definitions: IOP thresholds, eyes, postures (with their figure style).
 analysis/analysis.py           Shared workflow: the figures and the report, with progress callbacks.
 config/config_loader.py        Loads and validates the YAML configuration.
 config/config.example.yaml     Documented example configuration (copy it).
