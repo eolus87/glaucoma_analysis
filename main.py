@@ -80,8 +80,8 @@ for folder in (WORK_FOLDER, GRAPHS_FOLDER, DERIVED_FOLDER, REPORT_FOLDER):
     os.makedirs(folder, exist_ok=True)
 
 if DOWNLOAD_FRESH_CSV:
-    from download_report import download_report
-    download_report(cfg["download_file"])
+    from download_measurements import download_measurements
+    download_measurements(cfg["download_file"])
 
 # No .csv in work_folder -> error; several -> the most recently modified one.
 INPUT_FILE_PATH = find_input_csv(WORK_FOLDER)

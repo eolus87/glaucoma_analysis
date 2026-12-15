@@ -92,7 +92,7 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 
 | Part | What it does |
 | --- | --- |
-| `download_report.py` | Logs in to the portal with Playwright and saves the CSV. On failure it saves a screenshot next to the data to make selector breakage easy to diagnose. |
+| `download_measurements.py` | Logs in to the portal with Playwright and saves the CSV. On failure it saves a screenshot next to the data to make selector breakage easy to diagnose. |
 | `config/` | `config_loader.py` loads and validates the YAML. Bad dates, malformed periods and inconsistent limits are rejected at startup with a message that names the key. |
 | `preprocessing/` | Parses the export, splits the two eyes, applies plausibility limits and excluded days once, so every output uses the same cleaned data. |
 | `plotting/` | All static figures. |
@@ -201,7 +201,7 @@ tracked. To use another config: `uv run python main.py --config path/to/config.y
 | Symptom | Likely cause and fix |
 | --- | --- |
 | `No .csv file found in ...` | Put an export in `work_folder`, or set `download_fresh_csv: true`. |
-| Download step fails | The portal changed or login failed. Check `download_failure.png` next to the data, and run `uv run python download_report.py <path> --headed` to watch it. |
+| Download step fails | The portal changed or login failed. Check `download_failure.png` next to the data, and run `uv run python download_measurements.py <path> --headed` to watch it. |
 | `Executable doesn't exist` | Run `uv run playwright install chromium`. |
 | Config error at startup | The message names the offending key. Compare with `config/config.example.yaml`. |
 
@@ -281,7 +281,7 @@ How the tests are built:
 main.py                        Pipeline driver.
 config/config_loader.py        Loads and validates the YAML configuration.
 config/config.example.yaml     Documented example configuration (copy it).
-download_report.py             Downloads the CSV from the portal (Playwright).
+download_measurements.py             Downloads the CSV from the portal (Playwright).
 preprocessing/preprocessor.py  Parsing, plausibility limits, excluded days.
 plotting/plotter.py            Static figure generation.
 reporting/                     Interactive HTML report (Python + template).

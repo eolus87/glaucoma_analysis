@@ -6,8 +6,8 @@ automatically):
     ICARE_EMAIL, ICARE_PASSWORD, ICARE_COUNTRY (country picked on the login page)
 
 Usage:
-    uv run python download_report.py "<path>\\measurements.csv"
-    uv run python download_report.py "<path>\\measurements.csv" --headed
+    uv run python download_measurements.py "<path>\\measurements.csv"
+    uv run python download_measurements.py "<path>\\measurements.csv" --headed
 """
 # Standard libraries
 import argparse
@@ -24,7 +24,7 @@ LOGIN_URL = "https://europe.clinic.icaretonometer.com/login"
 TIMEOUT_MS = 60_000
 
 
-def download_report(output_path: str, headless: bool = True) -> str:
+def download_measurements(output_path: str, headless: bool = True) -> str:
     email = os.environ.get("ICARE_EMAIL")
     password = os.environ.get("ICARE_PASSWORD")
     country = os.environ.get("ICARE_COUNTRY")
@@ -65,4 +65,4 @@ if __name__ == "__main__":
     parser.add_argument("output_path", help="Where to save the CSV (e.g. the INPUT_FILE_PATH used by main.py)")
     parser.add_argument("--headed", action="store_true", help="Show the browser window (debugging)")
     args = parser.parse_args()
-    print(f"Saved report to {download_report(args.output_path, headless=not args.headed)}")
+    print(f"Saved measurements to {download_measurements(args.output_path, headless=not args.headed)}")
