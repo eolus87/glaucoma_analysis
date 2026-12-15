@@ -14,6 +14,7 @@ cleaned by preprocessing.clean_measurements.
 """
 # Standard libraries
 import os
+import threading
 
 # Third party libraries
 import pandas as pd
@@ -31,6 +32,10 @@ from plotting.plotter import (
 from reporting.html_report import build_report
 
 EYE_LABELS = {"od": "Right Eye (OD)", "os": "Left Eye (OS)"}
+
+# matplotlib keeps its state in module globals and is not thread-safe, so a server answering
+# two requests at once must not draw two figures at once. Every figure is drawn under this lock.
+PLOT_LOCK = threading.Lock()
 
 
 def prepare_eyes(df_od, df_os, cfg):
@@ -109,7 +114,7 @@ def run_all(eyes, analysis, graphs_folder, report_folder, on_progress=None):
     for stage, jobs in stages.items():
         written[stage] = []
         for message, draw in jobs:
-            path = draw()
+            path = __draw(draw)
             done += 1
             if path:
                 written[stage].append(path)
@@ -127,8 +132,13 @@ def run_all(eyes, analysis, graphs_folder, report_folder, on_progress=None):
     return written
 
 
+def __draw(draw):
+    with PLOT_LOCK:
+        return draw()
+
+
 def __run(jobs):
-    paths = (draw() for _, draw in jobs)
+    paths = (__draw(draw) for _, draw in jobs)
     return [path for path in paths if path]
 
 

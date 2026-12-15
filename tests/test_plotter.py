@@ -1,6 +1,7 @@
 """Tests for plotting/plotter.py: figures are written, empty windows write nothing, one box per day/week."""
 # Standard libraries
 import glob
+import logging
 import os
 
 # Third party libraries
@@ -266,3 +267,34 @@ def __capture_figures(monkeypatch):
 
     monkeypatch.setattr(plt, "close", __close)
     return figures
+
+
+# ----------------------------------------------------------------------
+# Plotting reports through logging, never stdout (a server must be able to route it)
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("draw, pattern", FIGURES)
+def test_an_empty_window_is_logged_not_printed(cleaned, tmp_path, caplog, capsys, draw, pattern):
+    od, os_ = cleaned
+    with caplog.at_level(logging.INFO, logger="plotting.plotter"):
+        draw(od, os_, NO_DATA_START, NO_DATA_END, str(tmp_path))
+    assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("No data")]
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
+
+
+@pytest.mark.parametrize("draw, pattern", FIGURES)
+def test_drawing_a_figure_prints_nothing(cleaned, tmp_path, capsys, draw, pattern):
+    od, os_ = cleaned
+    draw(od, os_, START, END, str(tmp_path))
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
+
+
+def test_an_annotation_that_cannot_be_drawn_is_a_logged_warning(cleaned, tmp_path, caplog):
+    _, os_ = cleaned
+    with caplog.at_level(logging.WARNING, logger="plotting.plotter"):
+        plot_daily_box_plots_between_dates(os_, OS, START, END, annotations=[("not-a-date", "Broken")],
+                                           output_path=str(tmp_path))
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "not-a-date" in warnings[0].getMessage()
+    assert len(os.listdir(tmp_path)) == 1    # the figure is still drawn

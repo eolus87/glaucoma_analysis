@@ -1,4 +1,5 @@
 # Standard libraries
+import logging
 import math
 import os
 
@@ -11,6 +12,8 @@ import seaborn as sns
 
 # Custom libraries
 from preprocessing.preprocessor import align_range_to_weeks
+
+logger = logging.getLogger(__name__)
 
 IMAGE_DPI = 300
 IOP_THRESHOLD = 21
@@ -39,7 +42,7 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     df_eye_os = __between_dates(df_eye_os, start_dt, end_dt)
 
     if df_eye_od.empty and df_eye_os.empty:
-        print(f"No data between {start_dt.date()} and {end_dt.date()}")
+        logger.info("No data between %s and %s", start_dt.date(), end_dt.date())
         return None
 
     fig, ax = plt.subplots(figsize=(15, 8))
@@ -110,7 +113,7 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
         (df_eye['Date / Time'] >= start_date) & (df_eye['Date / Time'] <= end_date)
     ].copy()
     if df_f.empty:
-        print(f"No data between {start_date.date()} and {end_date.date()} for {eye_str}")
+        logger.info("No data between %s and %s for %s", start_date.date(), end_date.date(), eye_str)
         return None
 
     df_f['_day'] = df_f['Date / Time'].dt.normalize()
@@ -237,7 +240,7 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
     )
     fig.savefig(path, dpi=IMAGE_DPI, bbox_inches='tight')
     plt.close(fig)
-    print(f"Saved daily stats line plot for {eye_str}")
+    logger.info("Saved daily stats line plot for %s", eye_str)
     return path
 
 
@@ -322,7 +325,7 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     ].copy()
 
     if df_filtered.empty:
-        print(f"No data for {eye_str} between {start_date} and {end_date}")
+        logger.info("No data for %s between %s and %s", eye_str, start_date, end_date)
         return None
 
     iop_vals = df_filtered['IOP'].dropna()
@@ -489,7 +492,7 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
     df_filtered = __between_dates(df_eye, start_date, end_date).copy()
 
     if len(df_filtered) == 0:
-        print(f"No data found between {start_date.date()} and {end_date.date()} for {eye_str}")
+        logger.info("No data found between %s and %s for %s", start_date.date(), end_date.date(), eye_str)
         return None
 
     df_filtered['Period'] = spec['label'](df_filtered['Date / Time'])
@@ -518,7 +521,7 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
                                 rotation=90, fontsize=8,
                                 bbox=dict(facecolor='white', alpha=0.7, edgecolor='none'))
             except Exception as e:
-                print(f"Warning: Could not process annotation {date_str}: {e}")
+                logger.warning("Could not process annotation %s: %s", date_str, e)
 
     ax.set_title(
         f'{spec["title"]} IOP Box Plot - {eye_str}\n({start_date.strftime("%Y-%m-%d")} to {end_date.strftime("%Y-%m-%d")})',

@@ -13,6 +13,7 @@ plotting happens in the browser with plotly.js (embedded, no internet needed).
 
 # Standard libraries
 import json
+import logging
 import os
 
 # Third party libraries
@@ -26,6 +27,8 @@ from preprocessing.preprocessor import (
     include_week_and_year,
     resample_dataframe,
 )
+
+logger = logging.getLogger(__name__)
 
 # Time step of the regular, interpolated grid behind the weekly heatmap
 # (readings are binned to this step and gaps within a day are interpolated).
@@ -157,5 +160,5 @@ def build_report(eyes, periods, threshold, output_path, filename="iop_report.htm
     path = os.path.join(output_path, filename)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
-    print(f"HTML report written to {path}")
+    logger.info("HTML report written to %s", path)
     return path

@@ -1,8 +1,11 @@
 # Standard libraries
+import logging
 from datetime import date
 
 # Third party libraries
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def load_measurements_from_csv(file_path):
@@ -46,7 +49,7 @@ def filter_iop(df, min_iop=None, max_iop=None, label=""):
     if max_iop is not None:
         df = df[df['IOP'] <= max_iop]
     if before != len(df):
-        print(f"{label}: removed {before - len(df)} readings outside [{min_iop}, {max_iop}] mmHg")
+        logger.info("%s: removed %d readings outside [%s, %s] mmHg", label, before - len(df), min_iop, max_iop)
     return df
 
 
@@ -55,7 +58,7 @@ def exclude_dates(df, dates, label=""):
     excluded = [pd.to_datetime(d, format='%y%m%d').date() for d in dates]
     kept = df[~df['Date / Time'].dt.date.isin(excluded)]
     if len(kept) != len(df):
-        print(f"{label}: removed {len(df) - len(kept)} readings from excluded dates {list(dates)}")
+        logger.info("%s: removed %d readings from excluded dates %s", label, len(df) - len(kept), list(dates))
     return kept
 
 

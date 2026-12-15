@@ -31,13 +31,18 @@ to graphs/, derived/ and report/ inside it.
 
 # Standard libraries
 import argparse
+import logging
 import os
+import sys
 
 # Custom libraries
 from analysis import prepare_eyes, run_all
 from config import find_input_csv, load_config
 from preprocessing.preprocessor import clean_measurements, load_measurements_from_csv
 
+
+# The libraries log what they do (readings removed, figures skipped, ...); show it on screen.
+logging.basicConfig(level=logging.INFO, format="%(message)s")
 
 # ----------------------------------------------------------------------
 # CONFIG (loaded from YAML; see config/config.example.yaml)
@@ -62,8 +67,11 @@ for folder in (WORK_FOLDER, GRAPHS_FOLDER, DERIVED_FOLDER, REPORT_FOLDER):
     os.makedirs(folder, exist_ok=True)
 
 if LOCAL["download_fresh_csv"]:
-    from download_measurements import download_measurements
-    download_measurements(LOCAL["download_file"])
+    from download_measurements import DownloadError, download_measurements
+    try:
+        download_measurements(LOCAL["download_file"])
+    except DownloadError as error:
+        sys.exit(str(error))
 
 # No .csv in work_folder -> error; several -> the most recently modified one.
 INPUT_FILE_PATH = find_input_csv(WORK_FOLDER)

@@ -1,4 +1,7 @@
 """Tests for preprocessing/preprocessor.py: plausibility limits, excluded days and the cleaning step."""
+# Standard libraries
+import logging
+
 # Third party libraries
 import pandas as pd
 import pytest
@@ -243,3 +246,26 @@ def test_the_window_length_can_be_changed():
         ("first 1 months", pd.Timestamp("2025-01-01"), pd.Timestamp("2025-02-01")),
         ("last 1 months", pd.Timestamp("2025-11-01"), pd.Timestamp("2025-12-01")),
     ]
+
+
+# ----------------------------------------------------------------------
+# Reporting goes through logging, never stdout (a server must be able to route it)
+# ----------------------------------------------------------------------
+def test_cleaning_reports_what_it_removed_through_logging_only(raw_od, raw_os, caplog, capsys):
+    limits = {eye: dict(PLAUSIBLE_LIMITS) for eye in EYES}
+    with caplog.at_level(logging.INFO, logger="preprocessing.preprocessor"):
+        clean_measurements(raw_od, raw_os, limits, [CORRUPTED_DAY])
+
+    messages = [record.getMessage() for record in caplog.records]
+    for eye in ("OD", "OS"):
+        glitches = GLITCHES_OUTSIDE_LIMITS[eye.lower()]
+        assert f"{eye}: removed {glitches} readings outside [5, 40] mmHg" in messages
+        assert any(m.startswith(f"{eye}: removed ") and f"excluded dates ['{CORRUPTED_DAY}']" in m for m in messages)
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
+
+
+def test_cleaning_that_removes_nothing_logs_nothing(raw_od, raw_os, caplog):
+    with caplog.at_level(logging.DEBUG, logger="preprocessing.preprocessor"):
+        clean_measurements(raw_od, raw_os, NO_LIMITS, [])
+    assert caplog.records == []
