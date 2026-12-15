@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "matplotlib",
+    "mcp==2.3.0",
     "numpy",
     "pandas",
     "playwright",
@@ -23,6 +24,7 @@ package = false
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=9.2.0",
 ]
 
