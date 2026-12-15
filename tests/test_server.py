@@ -1,0 +1,159 @@
+"""Tests for mcp_server/server.py through a real MCP client talking to the server in memory.
+
+They check what a client sees: the tool list and its schema, the result, the progress notifications,
+errors, and that the blocking download runs off the event loop. The portal is a fake.
+"""
+# Standard libraries
+import shutil
+import threading
+from datetime import datetime
+
+# Third party libraries
+import anyio
+import pandas as pd
+import pytest
+from mcp.client import Client
+
+# Custom libraries
+import download_measurements as portal_module
+from mcp_server.server import create_server
+from store import ingest
+from tests.helpers import LAST_READING_DAY, SYNTHETIC_CSV
+
+NOW = datetime(2030, 1, 10, 9, 0)
+ARGS = {"start_date": "2025-03-01", "end_date": "2025-04-15"}
+
+
+class FakePortal:
+    def __init__(self, fail_with=None):
+        self.threads = []
+        self.fail_with = fail_with
+
+    def __call__(self, output_path):
+        self.threads.append(threading.get_ident())
+        if self.fail_with:
+            raise self.fail_with
+        shutil.copy(SYNTHETIC_CSV, output_path)
+
+
+@pytest.fixture
+def make_server(tmp_path, write_config):
+    """make_server(history='full'|'part'|'none', **create_server options) -> (server, store_dir)."""
+    def __make(history="full", **options):
+        store_dir = tmp_path / "store"
+        if history == "full":
+            ingest(SYNTHETIC_CSV, store_dir)
+        elif history == "part":
+            export = pd.read_csv(SYNTHETIC_CSV, sep=";", dtype=str, keep_default_na=False)
+            export.iloc[:5000].to_csv(tmp_path / "part.csv", sep=";", index=False)
+            ingest(tmp_path / "part.csv", store_dir)
+        options.setdefault("download", FakePortal())
+        return create_server(store_dir, tmp_path / "artifacts", write_config(), now=lambda: NOW, **options), store_dir
+    return __make
+
+
+def call(server, arguments, progress=None):
+    async def __run():
+        async with Client(server) as client:
+            return await client.call_tool("get_measurements", arguments, progress_callback=progress)
+    return anyio.run(__run)
+
+
+def test_the_server_offers_one_tool_with_a_schema_and_a_description_for_the_model(make_server):
+    server, _ = make_server()
+
+    async def __run():
+        async with Client(server) as client:
+            return (await client.list_tools()).tools
+    tools = anyio.run(__run)
+    assert [tool.name for tool in tools] == ["get_measurements"]
+    tool = tools[0]
+    assert set(tool.input_schema["required"]) == {"start_date", "end_date"}          # eye is optional
+    assert tool.input_schema["properties"]["eye"]["enum"] == ["both", "od", "os"]
+    assert tool.input_schema["properties"]["eye"]["default"] == "both"
+    assert "ctx" not in tool.input_schema["properties"]
+    for fact in ("YYYY-MM-DD", "90 days", "data_as_of", "warnings", "readings.csv", "dictionaries"):
+        assert fact in tool.description
+
+
+def test_a_call_returns_the_summary_as_structured_content(make_server):
+    server, _ = make_server()
+    result = call(server, ARGS)
+    assert not result.is_error
+    data = result.structured_content
+    assert data["window"]["granularity"] == "day"
+    assert data["data_as_of"] == LAST_READING_DAY
+    assert data["summary"]["os"] and data["totals"]["od"]["samples"] > 0
+    assert list(data["files"]["links"]) == ["readings.csv", "readings.html", "readings.json"]
+
+
+def test_in_memory_there_is_no_host_so_links_are_relative(make_server):
+    link = call(make_server()[0], ARGS).structured_content["files"]["links"]["readings.csv"]
+    assert link.startswith("/artifacts/")
+
+
+def test_progress_of_a_portal_download_reaches_the_client(make_server):
+    server, _ = make_server(history="part")
+    events = []
+
+    async def __on_progress(progress, total, message):
+        events.append((progress, total, message))
+    result = call(server, {"start_date": "2025-03-01", "end_date": "2025-12-01"}, progress=__on_progress)
+    assert not result.is_error and result.structured_content["refresh"]["status"] == "refreshed"
+    assert [(done, total) for done, total, _ in events] == [(0, 2), (1, 2), (2, 2)]
+    assert "portal" in events[0][2].lower()
+
+
+def test_a_covered_request_sends_no_progress_and_works_without_a_callback(make_server):
+    server, _ = make_server()
+    events = []
+
+    async def __on_progress(progress, total, message):
+        events.append(progress)
+    assert not call(server, ARGS, progress=__on_progress).is_error
+    assert events == []
+    assert not call(server, ARGS).is_error
+
+
+def test_the_blocking_download_runs_in_a_worker_thread_not_on_the_event_loop(make_server):
+    portal = FakePortal()
+    server, _ = make_server(history="part", download=portal)
+    loop_thread = []
+
+    async def __run():
+        loop_thread.append(threading.get_ident())
+        async with Client(server) as client:
+            return await client.call_tool("get_measurements", {"start_date": "2025-03-01", "end_date": "2025-12-01"})
+    anyio.run(__run)
+    assert len(portal.threads) == 1 and portal.threads[0] != loop_thread[0]
+
+
+def test_a_bad_request_is_an_error_result_that_says_why(make_server):
+    result = call(make_server()[0], {"start_date": "2025-04-15", "end_date": "2025-03-01"})
+    assert result.is_error
+    assert "end_date" in result.content[0].text and "before start_date" in result.content[0].text
+
+
+def test_an_unknown_eye_is_refused_by_the_schema(make_server):
+    result = call(make_server()[0], {**ARGS, "eye": "left"})
+    assert result.is_error
+
+
+def test_the_real_downloader_is_wired_with_a_screenshot_folder_on_the_server_volume(make_server, monkeypatch):
+    seen = {}
+
+    def __fake_download(output_path, headless=True, screenshot_dir=None):
+        seen["screenshot_dir"] = screenshot_dir
+        raise portal_module.DownloadError("The portal said no (password ***).")
+    monkeypatch.setattr(portal_module, "download_measurements", __fake_download)
+    server, store_dir = make_server(history="part", download=None)
+    data = call(server, {"start_date": "2025-03-01", "end_date": "2025-12-01"}).structured_content
+    assert seen["screenshot_dir"] == str(store_dir / "failures")
+    assert data["refresh"]["status"] == "failed"
+    assert any("The portal said no (password ***)." in warning for warning in data["warnings"])   # a DownloadError is scrubbed already
+
+
+def test_the_text_of_an_unexpected_download_error_is_never_shown(make_server):
+    server, _ = make_server(history="part", download=FakePortal(fail_with=RuntimeError("token abc123 expired")))
+    data = call(server, {"start_date": "2025-03-01", "end_date": "2025-12-01"}).structured_content
+    assert "abc123" not in str(data) and "RuntimeError" in str(data["warnings"])

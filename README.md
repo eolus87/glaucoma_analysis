@@ -96,7 +96,7 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 | `store/` | The local history of the readings, for the server. A portal export is anonymised as it is ingested (identity, serial and comment columns never reach the store) and merged into one time-ordered file without duplicates, with a small metadata file beside it (device type, posture dictionary with the angle range seen so far, quality dictionary, counts, first and last reading). Both files are replaced atomically. `store/refresh.py` decides when the portal must be contacted again: only when the store holds nothing as recent as the requested end date, never within 24 hours of a successful download or 1 hour of a failed one, one download at a time, and with the local data served (and a warning) if the portal fails. |
 | `analysis/summaries.py` | Built on the shared `describe` statistics (in `preprocessing/`: samples, days, mean, median, std, min, quartiles, IQR, P95, max, share above 18 and 21 mmHg, low-quality count), which the figure legends use too, so figures and server summaries can never disagree. Builds the per-day (up to 90 days) or per-week summary tables and the readings files (CSV, JSON, HTML). |
 | `artifacts/` | Files the server hands to the user by link, outside the model's context: a folder per random 128-bit id, a manifest that lists what may be served, and deletion after a retention period (15 days by default). |
-| `mcp_server/` | The server's web layer. `access.py` checks every request (Host header always, optional client-address filter); `files.py` serves artifact files under a strict content policy. |
+| `mcp_server/` | The server's web layer. `access.py` checks every request (Host header always, optional client-address filter); `files.py` serves artifact files under a strict content policy. `measurements.py` is the logic of the `get_measurements` tool (dates, refresh, cleaning, per-day or per-week summary, links to the readings files); `server.py` registers it with its description for the model, runs it off the event loop and forwards download progress. |
 | `analysis/` | The workflow shared by every entry point: which figures are drawn for the full history, the medication periods and the most recent months, plus the report. It takes loaded, cleaned readings and returns the files it wrote, with optional progress callbacks. `main_local.py` is a thin caller of it. |
 | `plotting/` | All static figures. Each returns the path of the PNG it saved, or `None` when the window has no readings. |
 | `reporting/` | The interactive HTML report: Python prepares compact JSON, plotly.js draws it in the browser (embedded, no internet needed). |
@@ -292,6 +292,8 @@ analysis/summaries.py          Per-day/per-week tables and readings files (stati
 artifacts/artifacts.py         Artifact folders: random ids, listed files only, expiry and cleanup, links.
 mcp_server/access.py           Host check and optional client-IP filter for every request.
 mcp_server/files.py            The GET /artifacts/{id}/{file} route.
+mcp_server/measurements.py     Logic of the get_measurements tool.
+mcp_server/server.py           MCP server: tool registration, worker thread, progress.
 store/store.py                 Anonymising ingestion and merge of portal exports, load, metadata.
 store/refresh.py               When to re-download from the portal: date coverage, waits, failure fallback.
 analysis/analysis.py           Shared workflow: the figures and the report, with progress callbacks.
