@@ -58,17 +58,19 @@ FIGURES = [
 @pytest.mark.parametrize("draw, pattern", FIGURES)
 def test_figure_is_written(cleaned, tmp_path, draw, pattern):
     od, os_ = cleaned
-    draw(od, os_, START, END, str(tmp_path))
+    returned = draw(od, os_, START, END, str(tmp_path))
     written = glob.glob(str(tmp_path / pattern))
     assert len(written) == 1
     assert os.path.getsize(written[0]) > 0
+    assert returned == written[0]   # callers (the analysis workflow) rely on getting the path back
 
 
 @pytest.mark.parametrize("draw, pattern", FIGURES)
 def test_window_without_readings_writes_nothing(cleaned, tmp_path, draw, pattern):
     od, os_ = cleaned
-    draw(od, os_, NO_DATA_START, NO_DATA_END, str(tmp_path))
+    returned = draw(od, os_, NO_DATA_START, NO_DATA_END, str(tmp_path))
     assert os.listdir(tmp_path) == []
+    assert returned is None
 
 
 def test_iop_vs_time_keeps_only_the_requested_window(cleaned, tmp_path, monkeypatch):

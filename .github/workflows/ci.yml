@@ -34,7 +34,7 @@ jobs:
 
       - name: End-to-end smoke test on the synthetic data
         # Runs the whole pipeline (cleaning, figures, HTML report) on the bundled example.
-        run: uv run python main.py --config config/config.example.yaml
+        run: uv run python main_local.py --config config/config.example.yaml
 
       - name: Check that every kind of output was written
         # A non-empty file for each output the README promises: cleaned CSVs for both

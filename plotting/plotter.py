@@ -30,6 +30,8 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     - output_path: directory where the PNG is saved
     - y_limits_od / y_limits_os: display range of each eye, {'min': float|None, 'max': float|None}.
       Both eyes share one axis, so it spans both ranges; a bound that is None in either fits the data.
+
+    Returns the path of the saved PNG, or None when neither eye has readings in the range.
     """
     start_dt = pd.to_datetime(start_date)
     end_dt = pd.to_datetime(end_date)
@@ -67,8 +69,10 @@ def plot_iop_vs_time_both_eyes_raw_between_dates(df_eye_od, df_eye_os, start_dat
     fig.tight_layout()
 
     filename = f"iop_vs_time_both_eyes_raw_{start_dt.strftime('%Y%m%d')}_to_{end_dt.strftime('%Y%m%d')}"
-    fig.savefig(os.path.join(output_path, f'{filename}.png'), format='png', dpi=IMAGE_DPI)
+    path = os.path.join(output_path, f'{filename}.png')
+    fig.savefig(path, format='png', dpi=IMAGE_DPI)
     plt.close(fig)
+    return path
 
 
 def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
@@ -81,6 +85,8 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
 
     Parameters mirror plot_daily_box_plots_between_dates. y_limits is the display range of the
     median and maximum panels (the IQR panel always fits its data).
+
+    Returns the path of the saved PNG, or None when the window has no readings.
     """
     import matplotlib.transforms as mtransforms
 
@@ -105,7 +111,7 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
     ].copy()
     if df_f.empty:
         print(f"No data between {start_date.date()} and {end_date.date()} for {eye_str}")
-        return
+        return None
 
     df_f['_day'] = df_f['Date / Time'].dt.normalize()
     daily = (
@@ -223,17 +229,16 @@ def plot_daily_stats_lines_between_dates(df_eye, eye_str, start_date, end_date,
                 pass
 
     fig.align_ylabels(axes)
-    fig.savefig(
-        os.path.join(
-            output_path,
-            (f"{save_prefix}_" if save_prefix else "") +
-            f"daily_stats_lines_{eye_str.replace(' ', '_').lower()}_"
-            f"{start_date.strftime('%Y%m%d')}_to_{end_date.strftime('%Y%m%d')}.png"
-        ),
-        dpi=IMAGE_DPI, bbox_inches='tight',
+    path = os.path.join(
+        output_path,
+        (f"{save_prefix}_" if save_prefix else "") +
+        f"daily_stats_lines_{eye_str.replace(' ', '_').lower()}_"
+        f"{start_date.strftime('%Y%m%d')}_to_{end_date.strftime('%Y%m%d')}.png"
     )
+    fig.savefig(path, dpi=IMAGE_DPI, bbox_inches='tight')
     plt.close(fig)
     print(f"Saved daily stats line plot for {eye_str}")
+    return path
 
 
 def plot_daily_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="",
@@ -251,9 +256,11 @@ def plot_daily_box_plots_between_dates(df_eye, eye_str, start_date, end_date, an
     - output_path: Directory path where the plot will be saved
     - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
       not drawn, and a bound that is None fits the data
+
+    Returns the path of the saved PNG, or None when the window has no readings.
     """
-    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'daily',
-                          y_limits)
+    return __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path,
+                                 'daily', y_limits)
 
 
 def plot_weekly_box_plots_between_dates(df_eye, eye_str, start_date, end_date, annotations=None, save_prefix="",
@@ -277,12 +284,14 @@ def plot_weekly_box_plots_between_dates(df_eye, eye_str, start_date, end_date, a
     - output_path: Directory path where the plot will be saved
     - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
       not drawn, and a bound that is None fits the data
+
+    Returns the path of the saved PNG, or None when the widened range has no readings.
     """
     times = pd.to_datetime(df_eye['Date / Time'])
     last_reading = times.max() if len(times) else None
     start_date, end_date = align_range_to_weeks(start_date, end_date, last_reading)
-    __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path, 'weekly',
-                          y_limits)
+    return __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, save_prefix, output_path,
+                                 'weekly', y_limits)
 
 
 def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date, end_date,
@@ -300,6 +309,8 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     - comments: optional label appended to title and filename
     - y_limits: display range {'min': float|None, 'max': float|None}; readings outside it are
       not drawn, and a bound that is None fits the data
+
+    Returns the path of the saved PNG, or None when the window has no readings.
     """
     df_eye = df_eye.copy()
     df_eye['Date / Time'] = pd.to_datetime(df_eye['Date / Time'])
@@ -413,8 +424,10 @@ def plot_distribution_plus_tod_boxplot_between_dates(df_eye, eye_str, start_date
     date_range = f'{start_dt.strftime("%Y%m%d")}_to_{end_dt.strftime("%Y%m%d")}'
     filename = (f'combined_dist_box_{eye_str.replace(" ", "_").lower()}_'
                 f'{date_range}{comment_suffix}')
-    fig.savefig(os.path.join(output_path, f'{filename}.png'), dpi=IMAGE_DPI, bbox_inches='tight')
+    path = os.path.join(output_path, f'{filename}.png')
+    fig.savefig(path, dpi=IMAGE_DPI, bbox_inches='tight')
     plt.close(fig)
+    return path
 
 
 def __between_dates(df, start_dt, end_dt):
@@ -477,7 +490,7 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
 
     if len(df_filtered) == 0:
         print(f"No data found between {start_date.date()} and {end_date.date()} for {eye_str}")
-        return
+        return None
 
     df_filtered['Period'] = spec['label'](df_filtered['Date / Time'])
     all_periods = sorted(df_filtered['Period'].unique())
@@ -522,5 +535,7 @@ def __box_plots_by_period(df_eye, eye_str, start_date, end_date, annotations, sa
     filename = f"{spec['file_prefix']}_{eye_str.replace(' ', '_').lower()}_{date_range_str}"
     if save_prefix:
         filename = f"{save_prefix}_{filename}"
-    fig.savefig(os.path.join(output_path, f'{filename}.png'), dpi=IMAGE_DPI, bbox_inches='tight')
+    path = os.path.join(output_path, f'{filename}.png')
+    fig.savefig(path, dpi=IMAGE_DPI, bbox_inches='tight')
     plt.close(fig)
+    return path

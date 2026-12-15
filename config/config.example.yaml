@@ -1,14 +1,14 @@
 # Example configuration. Copy to config/config.yaml (gitignored) and edit:
 #
 #   cp config/config.example.yaml config/config.yaml
-#   uv run python main.py
+#   uv run python main_local.py
 #
 # As shipped it analyses the synthetic demo data in examples/synthetic (invented
 # readings, fictional "Drug A" / "Drug B" treatments), so it runs out of the box.
 # To analyse your own data, change local.work_folder and replace the values below.
 # Quote all dates so YAML does not turn them into numbers.
 
-# Settings for running main.py on your own computer. Nothing outside main.py reads
+# Settings for running main_local.py on your own computer. Nothing outside main_local.py reads
 # this section, so a server that keeps its own data does not need it.
 local:
   # One folder per analysis (create a new one for a new analysis). Layout:
@@ -27,7 +27,7 @@ local:
 
 # How much data the figures cover, in whole months. Both are optional; the values below
 # are the defaults. This section is not part of `local:` because any tool that draws these
-# figures shares it, not only main.py.
+# figures shares it, not only main_local.py.
 analysis:
   # The "most recent" figures (IOP over time for both eyes, daily stats lines and daily
   # box plots) cover this many months back from the latest reading.
@@ -72,7 +72,7 @@ dates_to_exclude:
 # Treatment history per eye: [start, end) with a label. Define each period once:
 #   - the start of every period is drawn on the plots, labelled with the period's label;
 #   - the HTML report compares the periods;
-#   - main.py plots the first and last `analysis.period_edge_months` months of every
+#   - main_local.py plots the first and last `analysis.period_edge_months` months of every
 #     period (the whole period if it is too short for both), except periods marked
 #     `washout: true`.
 # Use "today" as the end of the ongoing period so it includes the latest data.

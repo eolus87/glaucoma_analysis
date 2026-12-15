@@ -62,7 +62,7 @@ def download_measurements(output_path: str, headless: bool = True) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output_path", help="Where to save the CSV (e.g. the INPUT_FILE_PATH used by main.py)")
+    parser.add_argument("output_path", help="Where to save the CSV (e.g. the INPUT_FILE_PATH used by main_local.py)")
     parser.add_argument("--headed", action="store_true", help="Show the browser window (debugging)")
     args = parser.parse_args()
     print(f"Saved measurements to {download_measurements(args.output_path, headless=not args.headed)}")

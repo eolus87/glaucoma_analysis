@@ -6,9 +6,9 @@ Load and validate the analysis configuration from a YAML file.
 Copy config/config.example.yaml to config/config.yaml and edit it for your own
 data. Dates in YAML must be quoted strings so they are not parsed as numbers.
 
-The `local:` section (work folder, portal download) is only needed by main.py, so
+The `local:` section (work folder, portal download) is only needed by main_local.py, so
 it is optional here: a server that keeps its own data can load the same file
-without it. main.py asks for it with `require_local=True`.
+without it. main_local.py asks for it with `require_local=True`.
 """
 # Standard libraries
 import glob
@@ -84,7 +84,7 @@ def find_input_csv(work_folder):
 def __local(raw, require_local):
     if not raw:
         if require_local:
-            raise ValueError("config: the 'local' section with 'work_folder' is required to run main.py")
+            raise ValueError("config: the 'local' section with 'work_folder' is required to run main_local.py")
         return None
     if not isinstance(raw, dict) or not raw.get("work_folder"):
         raise ValueError("config: 'local.work_folder' is required")

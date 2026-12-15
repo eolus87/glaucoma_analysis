@@ -30,7 +30,7 @@ jobs:
       - run: uv sync --locked
 
       - name: Build the report from the synthetic data
-        run: uv run python main.py --config config/config.example.yaml
+        run: uv run python main_local.py --config config/config.example.yaml
 
       - name: Assemble the site
         run: |

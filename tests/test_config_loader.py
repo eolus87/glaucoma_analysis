@@ -90,7 +90,7 @@ def test_real_leap_day_is_accepted(write_config):
 
 
 # ----------------------------------------------------------------------
-# The local section: only main.py needs it
+# The local section: only main_local.py needs it
 # ----------------------------------------------------------------------
 def test_local_section_is_optional_for_a_server(write_config):
     assert __load(write_config(local=DELETE))["local"] is None

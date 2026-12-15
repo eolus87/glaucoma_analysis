@@ -72,11 +72,12 @@ flowchart LR
     Portal["Clinic portal<br/>(no API)"] -->|"Playwright download<br/>(optional)"| Raw["local.work_folder/*.csv<br/>raw export"]
     Manual["Manual export"] --> Raw
     Cfg["config.yaml + .env<br/>(git-ignored)"] --> Main
-    Raw --> Main["main.py<br/>pipeline driver"]
+    Raw --> Main["main_local.py<br/>local entry point"]
     Main --> Pre["preprocessing<br/>parse, split eyes,<br/>limits, excluded days"]
     Pre --> Der["derived/<br/>cleaned CSVs"]
-    Pre --> Plot["plotting<br/>matplotlib / seaborn"]
-    Pre --> Rep["reporting<br/>plotly.js, single HTML"]
+    Pre --> An["analysis<br/>which figures, in which order"]
+    An --> Plot["plotting<br/>matplotlib / seaborn"]
+    An --> Rep["reporting<br/>plotly.js, single HTML"]
     Plot --> G["graphs/<br/>PNG figures"]
     Rep --> R["report/<br/>iop_report.html"]
 ```
@@ -91,7 +92,8 @@ everything generated goes into `graphs/`, `derived/` and `report/`.
 | `download_measurements.py` | Logs in to the portal with Playwright and saves the CSV. On failure it saves a screenshot next to the data to make selector breakage easy to diagnose. |
 | `config/` | `config_loader.py` loads and validates the YAML. Bad dates, malformed periods and inconsistent limits are rejected at startup with a message that names the key. |
 | `preprocessing/` | Parses the export, splits the two eyes, applies plausibility limits and excluded days once, so every output uses the same cleaned data. |
-| `plotting/` | All static figures. |
+| `analysis/` | The workflow shared by every entry point: which figures are drawn for the full history, the medication periods and the most recent months, plus the report. It takes loaded, cleaned readings and returns the files it wrote, with optional progress callbacks. `main_local.py` is a thin caller of it. |
+| `plotting/` | All static figures. Each returns the path of the PNG it saved, or `None` when the window has no readings. |
 | `reporting/` | The interactive HTML report: Python prepares compact JSON, plotly.js draws it in the browser (embedded, no internet needed). |
 
 Design choices worth knowing:
@@ -155,7 +157,7 @@ No portal account and no data needed. The repository ships a synthetic export, a
 ```bash
 uv sync                                            # install locked dependencies
 cp config/config.example.yaml config/config.yaml
-uv run python main.py                              # analyses the bundled synthetic data
+uv run python main_local.py                              # analyses the bundled synthetic data
 ```
 
 Outputs appear in `examples/synthetic/{graphs,derived,report}/`. To regenerate the
@@ -176,10 +178,10 @@ the plausibility limits and `dates_to_exclude` have something to catch.
      uv run playwright install chromium   # the browser the download drives
      cp .env.example .env                 # then fill in the portal login
      ```
-3. `uv run python main.py`
+3. `uv run python main_local.py`
 
 `config/config.yaml` and `.env` are git-ignored; the `*.example` files are
-tracked. To use another config: `uv run python main.py --config path/to/config.yaml`.
+tracked. To use another config: `uv run python main_local.py --config path/to/config.yaml`.
 
 **One folder per analysis.** Create a new `local.work_folder` for each analysis:
 
@@ -208,14 +210,14 @@ Quote all dates in the YAML so they are not parsed as numbers.
 
 | Key | Purpose |
 | --- | --- |
-| `local.work_folder` | One folder per analysis (see above). Only `main.py` reads the `local` section. |
+| `local.work_folder` | One folder per analysis (see above). Only `main_local.py` reads the `local` section. |
 | `local.download_fresh_csv` | If `true`, downloads the latest CSV into `<work_folder>/measurements.csv` before analysing. Needs `ICARE_EMAIL`, `ICARE_PASSWORD` and `ICARE_COUNTRY` (the country chosen on the portal login page) in `.env`. |
 | `analysis.recent_months` | Months back from the latest reading covered by the "most recent" figures: IOP over time (both eyes), daily stats lines and daily box plots. Default 3. Not part of `local`, so other tools can share it. |
 | `analysis.period_edge_months` | For every medication period that is not a washout, the first and the last N months are compared as a histogram + time-of-day box plot. A period too short for both windows (under 2N months) is plotted once, whole. Default 2. |
 | `filtering.od` / `filtering.os` | Plausibility limits per eye, each with `min` and `max` (mmHg). Readings outside them are dropped; a limit that is missing or `0` filters nothing. |
 | `display_limits.od` / `display_limits.os` | Y-axis range of the figures per eye, each with `min` and `max` (mmHg). Display only: nothing is removed from the data, the statistics or the report, so a reading outside the range is just not drawn. A missing bound fits the data. The IOP-over-time figure shares one axis, so it spans both eyes' ranges. |
 | `dates_to_exclude` | Days to drop from every analysis and output, `YYMMDD`. |
-| `medication_periods.od` / `.os` | Treatment periods, each `{start, end, label}` with an optional `washout: true`. Use `today` as the end of the ongoing period; gaps between periods are allowed. The start of each period is drawn on the plots with its label, the HTML report compares the periods, and `main.py` plots the first and last `analysis.period_edge_months` months of every period that is not a washout. |
+| `medication_periods.od` / `.os` | Treatment periods, each `{start, end, label}` with an optional `washout: true`. Use `today` as the end of the ongoing period; gaps between periods are allowed. The start of each period is drawn on the plots with its label, the HTML report compares the periods, and `main_local.py` plots the first and last `analysis.period_edge_months` months of every period that is not a washout. |
 | `events.od` / `events.os` | One-off clinical events `[YYMMDD, label]` drawn as vertical markers per eye (a surgery, a laser session, a trip). An event on the day a period starts replaces that period's automatic label. |
 
 ## Outputs
@@ -279,7 +281,8 @@ How the tests are built:
 ## Repository layout
 
 ```
-main.py                        Pipeline driver.
+main_local.py                  Local entry point: config, optional download, load, clean, then analysis.run_all.
+analysis/analysis.py           Shared workflow: the figures and the report, with progress callbacks.
 config/config_loader.py        Loads and validates the YAML configuration.
 config/config.example.yaml     Documented example configuration (copy it).
 download_measurements.py             Downloads the CSV from the portal (Playwright).
@@ -297,7 +300,7 @@ pyproject.toml / uv.lock       Dependencies and lockfile (uv).
 LICENSE                        MIT.
 ```
 
-The `# %%` comments in `main.py` are
+The `# %%` comments in `main_local.py` are
 [Spyder cell separators](https://docs.spyder-ide.org/current/panes/editor.html#code-cells),
 so the script can be run cell by cell as well as end to end.
 
