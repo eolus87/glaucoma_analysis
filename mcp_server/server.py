@@ -1,6 +1,6 @@
 """The MCP server: tool registration and the bridge between the async protocol and the blocking code.
 
-The tools themselves are in `mcp_server/measurements.py` and `mcp_server/config_tools.py`. This module gives them names and
+The tools themselves are in `mcp_server/measurements.py`, `mcp_server/report.py` and `mcp_server/config_tools.py`. This module gives them names and
 descriptions (the model's only manual), runs them in a worker thread (Playwright's sync API cannot
 run on the event loop), and forwards the progress of a portal download to the client.
 """
@@ -18,7 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 # Custom libraries
 from artifacts import DEFAULT_RETENTION
-from mcp_server import config_tools, measurements
+from mcp_server import config_tools, measurements, report
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,32 @@ def create_server(store_dir, artifacts_dir, config_path, download=None, retentio
         try:
             return await anyio.to_thread.run_sync(call)
         except ValueError as error:      # a request that cannot be answered: its message is written for the model
+            raise ToolError(str(error)) from error
+
+    @server.tool()
+    async def run_report(ctx: Context) -> dict[str, Any]:
+        """Draw every figure of the analysis and the interactive report, and link to them for the user.
+
+        Takes no arguments: it covers the whole history with the current config, like running the analysis
+        locally. It first updates the history from the portal if it does not reach today (a failure there
+        becomes a warning and the local history is used), then draws the full history as weekly box plots,
+        the first and last months of every medication period, and the most recent months. It takes from a
+        few seconds to a few minutes and reports progress per figure; only one report runs at a time.
+
+        The reply holds counts and links only, never the images or the report. `report` is the interactive
+        report and `gallery` a page with every figure; both are for the user to open in a browser. The PNGs
+        are listed by name in `figures.files` and can be fetched from `figures.base`. The links expire on
+        `expires`. For numbers you can reason about use get_measurements instead.
+        """
+        headers = ctx.headers
+        host = headers.get("host") if headers else None
+        call = functools.partial(
+            report.run_report, store_dir, artifacts_dir, config_path, download=download, host=host, now=now,
+            retention=retention, on_progress=functools.partial(__send_progress, ctx), safe_errors=safe_errors,
+        )
+        try:
+            return await anyio.to_thread.run_sync(call)
+        except ValueError as error:
             raise ToolError(str(error)) from error
 
     @server.tool()
