@@ -1,6 +1,6 @@
 """The MCP server: tool registration and the bridge between the async protocol and the blocking code.
 
-The tools themselves are in `mcp_server/measurements.py`. This module gives them names and
+The tools themselves are in `mcp_server/measurements.py` and `mcp_server/config_tools.py`. This module gives them names and
 descriptions (the model's only manual), runs them in a worker thread (Playwright's sync API cannot
 run on the event loop), and forwards the progress of a portal download to the client.
 """
@@ -18,7 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 # Custom libraries
 from artifacts import DEFAULT_RETENTION
-from mcp_server import measurements
+from mcp_server import config_tools, measurements
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +79,42 @@ def create_server(store_dir, artifacts_dir, config_path, download=None, retentio
         except ValueError as error:      # a request that cannot be answered: its message is written for the model
             raise ToolError(str(error)) from error
 
+    @server.tool()
+    async def get_config() -> dict[str, Any]:
+        """Read the analysis configuration that every other tool uses.
+
+        Sections: `filtering` (plausibility limits per eye in mmHg; readings outside them are dropped from every
+        result), `display_limits` (y-axis range of figures only, nothing is removed), `dates_to_exclude`
+        (days dropped from everything, as YYMMDD), `medication_periods` (treatment history per eye: start,
+        end, label, optional washout; "today" as an end means the ongoing period), `events` (one-off dated
+        events per eye, [YYMMDD, label]) and `analysis` (how many months the figures cover). Eyes are
+        `od` (right) and `os` (left). The server's own settings (the `local` section) are not shown.
+        """
+        return await __run_config(config_tools.read_config, config_path)
+
+    @server.tool()
+    async def update_config(changes: dict[str, Any]) -> dict[str, Any]:
+        """Change the analysis configuration, only when the user asks for it.
+
+        `changes` is a partial update whose top-level keys are config sections (see get_config). A mapping is
+        merged into the existing one key by key, so {"filtering": {"od": {"max": 35}}} changes only that limit;
+        a list (periods, events, excluded days) is replaced as a whole, so send the complete list; null removes
+        a key. The change is checked first and refused with the reason if the config would not be valid; the
+        previous file is kept as a backup. It takes effect for every later request, and it changes what the
+        tools return: for example the plausibility limits and excluded days decide which readings are counted.
+        Returns what changed (path, old, new) and the config as it is now.
+        """
+        return await __run_config(config_tools.update_config, config_path, changes)
+
     return server
+
+
+async def __run_config(function, *arguments):
+    """Run a blocking config function off the event loop; a refusal is shown to the model, other errors are not."""
+    try:
+        return await anyio.to_thread.run_sync(function, *arguments)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
 
 
 def __send_progress(ctx, done, total, message):

@@ -15,6 +15,7 @@ dependencies = [
     "plotly",
     "python-dotenv",
     "pyyaml",
+    "ruamel-yaml>=0.19.1",
     "scipy",
     "seaborn",
 ]

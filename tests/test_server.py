@@ -52,22 +52,22 @@ def make_server(tmp_path, write_config):
     return __make
 
 
-def call(server, arguments, progress=None):
+def call(server, arguments, progress=None, tool="get_measurements"):
     async def __run():
         async with Client(server) as client:
-            return await client.call_tool("get_measurements", arguments, progress_callback=progress)
+            return await client.call_tool(tool, arguments, progress_callback=progress)
     return anyio.run(__run)
 
 
-def test_the_server_offers_one_tool_with_a_schema_and_a_description_for_the_model(make_server):
+def test_the_server_offers_its_tools_with_schemas_and_descriptions_for_the_model(make_server):
     server, _ = make_server()
 
     async def __run():
         async with Client(server) as client:
             return (await client.list_tools()).tools
     tools = anyio.run(__run)
-    assert [tool.name for tool in tools] == ["get_measurements"]
-    tool = tools[0]
+    assert sorted(tool.name for tool in tools) == ["get_config", "get_measurements", "update_config"]
+    tool = next(tool for tool in tools if tool.name == "get_measurements")
     assert set(tool.input_schema["required"]) == {"start_date", "end_date"}          # eye is optional
     assert tool.input_schema["properties"]["eye"]["enum"] == ["both", "od", "os"]
     assert tool.input_schema["properties"]["eye"]["default"] == "both"
@@ -157,3 +157,31 @@ def test_the_text_of_an_unexpected_download_error_is_never_shown(make_server):
     server, _ = make_server(history="part", download=FakePortal(fail_with=RuntimeError("token abc123 expired")))
     data = call(server, {"start_date": "2025-03-01", "end_date": "2025-12-01"}).structured_content
     assert "abc123" not in str(data) and "RuntimeError" in str(data["warnings"])
+
+
+def test_get_config_shows_the_config_without_the_local_section(make_server):
+    data = call(make_server()[0], {}, tool="get_config").structured_content
+    assert "local" not in data and "work_folder" not in str(data)
+    assert data["filtering"]["od"] == {"min": 5, "max": 40} and data["dates_to_exclude"] == ["250920"]
+
+
+def test_a_config_change_made_through_the_server_changes_what_the_next_request_returns(make_server, tmp_path):
+    server, _ = make_server()
+    day = "2025-03-10"
+    one_day = {"start_date": day, "end_date": day}
+    assert call(server, one_day).structured_content["totals"]["os"]["samples"] > 0
+    changed = call(server, {"changes": {"dates_to_exclude": ["250310"]}}, tool="update_config").structured_content
+    assert changed["changed"] == [{"path": "dates_to_exclude", "old": ["250920"], "new": ["250310"]}]
+    assert (tmp_path / "config.yaml.bak").exists()
+    after = call(server, one_day).structured_content
+    assert after["totals"]["os"]["samples"] == 0 and after["cleaning"]["excluded_days"] == ["250310"]
+
+
+def test_a_refused_config_change_is_an_error_result_with_the_reason_and_changes_nothing(make_server, tmp_path):
+    server, _ = make_server()
+    before = (tmp_path / "config.yaml").read_bytes()
+    for changes, reason in (({"local": {"work_folder": "C:/x"}}, "'local' section cannot"),
+                            ({"filtering": {"od": {"min": 50, "max": 10}}}, "filtering.od")):
+        result = call(server, {"changes": changes}, tool="update_config")
+        assert result.is_error and reason in result.content[0].text
+    assert (tmp_path / "config.yaml").read_bytes() == before
